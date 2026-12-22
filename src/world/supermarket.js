@@ -269,17 +269,6 @@ export function buildSupermarket(scene) {
   gondola(-6, 4.4, '0', ['Breakfast', 'again'], 7);
   gondola(6, 4.4, '7½', ['Parties', 'Fog'], 1);
 
-  // ---- an unattended checkout, front left
-  const co = new THREE.Group();
-  co.position.set(-4.6, 0, 5.2);
-  g.add(co);
-  box(0.9, 0.9, 2.4, steel, 0, 0.45, 0, co);
-  box(0.7, 0.03, 2.2, black, 0, 0.92, 0, co);
-  box(0.34, 0.26, 0.04, black, -0.2, 1.25, -0.6, co).rotation.y = 0.9;
-  cyl(0.02, 0.03, 0.25, steel, -0.2, 1.04, -0.6, co);
-  cyl(0.02, 0.02, 2.2, steel, -0.55, 1.1, 1, co);
-  box(0.3, 0.3, 0.3, glow('#ff3b30', 1.1), -0.55, 2.3, 1, co, false);
-
   // ---- black lemons, front right
   for (let i = 0; i < 3; i++) {
     const x = 4.7 + (i - 1) * 0.84;

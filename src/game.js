@@ -11,6 +11,7 @@ import { buildSecret } from './world/secret.js';
 import { buildElevator, LIFT_X } from './world/elevator.js';
 import { buildFreezer } from './world/freezer.js';
 import { buildLibrary } from './world/library.js';
+import { buildTill, CART_REACH } from './world/till.js';
 import { makeBrowse, FREEZERS, LIBRARY } from './browse.js';
 import { ROUTES } from './journeys.js';
 import { loadPeople } from './world/people.js';
@@ -52,6 +53,7 @@ export async function createGame(canvas) {
   const lift = buildElevator(scene);
   const freezer = buildFreezer(scene);
   const library = buildLibrary(scene);
+  const till = buildTill(store.group);
   // places with things in them to open
   const browsing = {
     projects: { room: freezer, press: false, ...makeBrowse(FREEZERS) },
@@ -130,15 +132,23 @@ export async function createGame(canvas) {
     bloom.strength = lerp(0.3, 0.4, k);
   }
 
-  function place({ curve, a0, a1, uIn, uOut }, u) {
+  // where the cart waits
+  const CART = { x: 1.3, z: 1.6 + CART_REACH, a: 0 };
+
+  // Position and heading at a fraction `u` of a walk.
+  function stand({ curve, a0, a1, uIn, uOut }, u) {
     const p = curve.getPointAt(u);
     const d = curve.getTangentAt(Math.min(0.995, Math.max(0.005, u)));
     let a = Math.atan2(d.x, d.z);
     a = turn(a0, a, smooth(0, uIn, u));
     a = turn(a, a1, smooth(uOut, 1, u));
+    return { p, a };
+  }
+  function place(path, u) {
+    const { p, a } = stand(path, u);
     player.root.position.copy(p);
     player.root.rotation.y = a;
-    return u * curve.getLength();
+    return u * path.curve.getLength();
   }
 
   // Where the elevator is, how far its gate is open, and what she is doing about it.
@@ -203,10 +213,17 @@ export async function createGame(canvas) {
       ({ distance, walk, reach } = shopping);
     }
     const pressing = ride.length > 0;
+    if (part.till) {
+      // the cart goes ahead of her for the first walk, then stays where she leaves it
+      const [w] = part.walks;
+      const { p, a } = stand(w, w.at(local));
+      till.set({ x: p.x + Math.sin(a) * CART_REACH, z: p.z + Math.cos(a) * CART_REACH, a }, part.till(local));
+    } else till.set(CART, -1);
     const targets = { cooler: store.handle, staff: store.staffHandle, call: lift.lobby.call, shelf: library.tap };
     player.set({
       distance, walk, time: clock,
       read: part.read?.(local) ?? 0,
+      push: part.push?.(local) ?? 0,
       reach: pressing ? cab.press : reach,
       press: pressing || (shopping ? here().press : !!hand?.press),
       handle: pressing ? lift.press : shopping ? (reach > 0 ? here().room.handle(shopping.at) : null) : targets[hand?.on] ?? null,
@@ -244,6 +261,10 @@ export async function createGame(canvas) {
       }
       const book = current === 'education' && shopping ? Math.max(0, ...Object.values(shopping.open)) : 0;
       aside(smooth(journey.length - 1.6, journey.length, t), smooth(0, 0.4, book));
+    } else if (current === 'contact') {
+      // a phone needs to stand further back to fit the counter in
+      if (part.till && x < -6) camera.position.x -= narrow * 1.1;
+      aside(smooth(journey.length - 1.6, journey.length, t));
     } else if (camera.view?.enabled) camera.clearViewOffset();
   }
 
@@ -256,7 +277,7 @@ export async function createGame(canvas) {
     talking += (talkTarget - talking) * Math.min(1, dt * 6);
     greet = current === 'whoami' && t > journey.length - 1.05 ? greet + dt : 0;
     browsing[current]?.step(dt);
-    if (ride.length && ride.t < ride.length) {
+    if (ride.length) {
       ride.t = Math.min(ride.length, ride.t + dt);
       if (ride.t >= ride.length) {
         ride = parked(ride.to);
@@ -341,6 +362,11 @@ export async function createGame(canvas) {
   frame(0);
   browsing.education.reset();
   library.group.traverse((n) => (n.frustumCulled = !n.isInstancedMesh));
+  till.fill(['whoami', 'experience', 'projects', 'education']);
+  for (const at of [3, 9, 13]) warm('contact', 'enter', at);
+  till.fill(['mystery']);
+  frame(0);
+  till.fill([]);
   warm('title', 'title', 0);
 
   const timer = new THREE.Timer();
@@ -395,6 +421,8 @@ export async function createGame(canvas) {
     itemAt(x, y) {
       return here() === undefined ? null : here().room.pick((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2, camera);
     },
+    // what is in the cart: the places she has been
+    fillCart: (ids) => till.fill(ids),
     raiseDesk: (on) => (deskTarget = on ? 1 : 0),
     setTalking: (on) => (talkTarget = on ? 1 : 0),
     // development helper: freeze any scene at any moment

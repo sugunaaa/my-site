@@ -148,8 +148,55 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .link:hover { background: color-mix(in srgb, var(--tint) 80%, #fff); }
 .link svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.5; }
 
+/* ---- the bill: thermal paper, fed up out of the printer */
+.lift .bill {
+  --w: 11px;
+  align-self: center;
+  width: 370px;
+  max-width: 100%;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 26px 26px 28px;
+  outline: none;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(90deg, rgba(30, 35, 30, .13), transparent 7%, transparent 93%, rgba(30, 35, 30, .13)), #f4f1e6;
+  color: #1c2126;
+  font: 500 13px/1.55 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  /* torn top and bottom edges */
+  mask: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / var(--w) 51% repeat-x, conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / var(--w) 51% repeat-x;
+  animation: feed 1.5s steps(26);
+}
+@keyframes feed { from { transform: translateY(calc(100% + 90px)); } }
+.bill h2 { font: 800 25px/1.1 Archivo, sans-serif; text-transform: uppercase; letter-spacing: .06em; text-align: center; }
+.bill p { margin: 0; }
+.bill .cashier { margin: 4px 0 12px; text-align: center; }
+.bill table { width: 100%; border-collapse: collapse; }
+.bill td, .bill th { padding: 2px 0; vertical-align: baseline; text-align: left; font-weight: 500; white-space: nowrap; }
+.bill td:last-child { text-align: right; }
+.bill tbody { border-top: 1.5px dashed #1c2126; border-bottom: 1.5px dashed #1c2126; }
+.bill tbody tr:first-child td { padding-top: 9px; }
+.bill tbody tr:last-child td { padding-bottom: 9px; }
+.bill tfoot th, .bill tfoot td { padding-top: 9px; font-weight: 800; font-size: 14px; }
+.bill h3 { margin: 18px 0 8px; font: 800 15px/1.2 Archivo, sans-serif; }
+.bill .mail { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bill .mail a { color: inherit; font-weight: 700; font-size: 15px; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.bill .mail a:hover { color: #a3245a; }
+.bill .copy { flex: none; min-width: 82px; min-height: 40px; padding: 0 10px; border: 1.5px solid #1c2126; border-radius: 2px; background: none; font: 700 14px Archivo, sans-serif; }
+.bill .copy:hover { background: rgba(28, 33, 38, .1); }
+.bill .links { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.bill .link { justify-content: center; min-height: 44px; background: #1c2126; color: #f4f1e6; font: 800 15px Archivo, sans-serif; }
+.bill .link:hover { background: #a3245a; }
+.bill :focus-visible { outline-color: #a3245a; }
+.bill .bars { height: 38px; margin: 18px 0 8px; background: repeating-linear-gradient(90deg, #1c2126 0 2px, #0000 2px 5px, #1c2126 5px 9px, #0000 9px 11px, #1c2126 11px 12px, #0000 12px 16px, #1c2126 16px 19px, #0000 19px 23px); }
+.bill .foot { text-align: center; }
+
 @media (max-width: 900px) {
   .lift { left: 12px; right: 12px; top: auto; width: auto; gap: 8px; }
+  .lift .bill { max-height: 58vh; padding: 20px 20px 22px; }
+  .bill .bars { height: 26px; margin-top: 14px; }
+  .bill h3 { margin-top: 12px; }
   .doors { grid-template-columns: 1fr 1fr; }
   .doors h2 { grid-column: 1 / -1; }
   .door { gap: 9px; font-size: 14px; }

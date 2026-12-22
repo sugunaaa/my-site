@@ -8,6 +8,7 @@ import { createUI } from './ui.js';
 import { WHO_AM_I } from './content.js';
 
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+const ROOMS = ['whoami', 'experience', 'projects', 'education'];
 const fade = document.getElementById('fade');
 
 async function start() {
@@ -33,15 +34,19 @@ async function start() {
   let busy = true;
   let conversation = 0;
   let floor = 0; // where the elevator is
+  const visited = new Set(); // every place she has been; each puts something in the cart
 
   // Walk somewhere from wherever she is, or cut straight to its end for reduced motion.
   async function walk(name) {
     ui.showCorner(false);
+    const cart = ROOMS.filter((id) => visited.has(id));
+    game.fillCart(cart.length || name !== 'contact' ? cart : ['mystery']);
     const finished = game.play(name);
     if (calm.matches) game.skip();
     else ui.showSkip(true);
     await finished;
     ui.showSkip(false);
+    visited.add(name);
   }
   ui.onDesk = (up) => game.raiseDesk(up);
   ui.onSkip = () => game.skip();
@@ -121,6 +126,17 @@ async function start() {
     ui.shelves[name].show(true);
   };
 
+  async function contact() {
+    if (game.scene === 'contact') return;
+    busy = true;
+    await walk('contact');
+    busy = false;
+    ui.inRoom(true);
+    ui.showCorner(true);
+    ui.showBill(true);
+    ui.check('contact');
+  }
+
   let opened = null; // which one is open
   ui.onOpen = async (i) => {
     if (busy || opened === i) return;
@@ -164,12 +180,13 @@ async function start() {
     ui.hideTalk();
     ui.showLift(false);
     for (const shelf of Object.values(ui.shelves)) shelf.show(false);
+    ui.showBill(false);
     ui.atDesk(false);
     ui.inRoom(false);
     ui.showCorner(false);
   }
 
-  const VISITS = { whoami: whoAmI, experience, projects: browse('projects'), education: browse('education') };
+  const VISITS = { whoami: whoAmI, experience, projects: browse('projects'), education: browse('education'), contact };
   ui.onPick = async (item) => {
     if (busy) return;
     if (!item.ready) return ui.note(`"${item.label}" isn't on the shelf yet. Check back soon!`);
@@ -194,7 +211,7 @@ async function start() {
   ui.onExit = async () => {
     if (busy) return;
     busy = true;
-    const outside = { whoami: 'byCooler', experience: 'byStaff', projects: 'byFreezer', education: 'byLibrary' }[game.scene];
+    const outside = { whoami: 'byCooler', experience: 'byStaff', projects: 'byFreezer', education: 'byLibrary', contact: 'byTill' }[game.scene];
     await descend();
     await stepBack();
     tidy();

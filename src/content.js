@@ -5,11 +5,11 @@ export const LIST_ITEMS = [
   { id: 'experience', label: 'Experience', ready: true },
   { id: 'projects', label: 'Projects I have built', ready: true },
   { id: 'education', label: 'Education', ready: true },
-  { id: 'contact', label: 'Contact' },
   { id: 'milk', label: 'Milk' },
   { id: 'eggs', label: 'Eggs' },
   { id: 'batman', label: 'Batman costume' },
   { id: 'ladybug', label: 'Ladybug' },
+  { id: 'contact', label: 'Contact', ready: true },
 ];
 
 export const WHO_AM_I = {
@@ -213,3 +213,29 @@ export const EDUCATION = [
     ],
   },
 ];
+
+// The bill at the checkout. `scans` names what each visited place puts in the cart.
+export const CONTACT = {
+  scans: {
+    whoami: 'Software developer',
+    experience: 'Staff badge',
+    projects: 'Projects, frozen',
+    education: 'Pop-up book',
+    mystery: 'Mystery item',
+  },
+  cashier: 'Nobody',
+  lines: [
+    [1, 'Software developer', 'fresh'],
+    [JOBS.length, 'Jobs', 'one per floor'],
+    [PROJECTS.length, 'Projects', 'frozen'],
+    [EDUCATION.length, 'Degrees', 'one still baking'],
+    [1, 'Curiosity', 'no charge'],
+  ],
+  total: 'One conversation',
+  email: 'suguna.3029@gmail.com',
+  links: [
+    ['LinkedIn', 'https://www.linkedin.com/in/suguna-shekar/'],
+    ['GitHub', 'https://github.com/sugunaaa'],
+  ],
+  footer: 'No returns. Replies welcome.',
+};

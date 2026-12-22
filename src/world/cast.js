@@ -98,8 +98,8 @@ export function makePlayer(person, clips) {
 
   return {
     root,
-    // distance: metres walked; walk / reach / read: 0..1 blends; handle: what the right hand grips
-    set({ distance = 0, walk = 0, reach = 0, read = 0, handle = null, press = false, time = 0 }) {
+    // distance: metres walked; walk / reach / read / push: 0..1 blends; handle: what the right hand grips
+    set({ distance = 0, walk = 0, reach = 0, read = 0, push = 0, handle = null, press = false, time = 0 }) {
       const w = clamp01(walk);
       poser.pose({
         stride: [((distance / STRIDE_LENGTH) % 1) * stride.duration, w],
@@ -126,6 +126,13 @@ export function makePlayer(person, clips) {
         curl(bones, 'L', facing(-0.6, 0.15, -0.6), () => 0.12 * read);
         nod(bones.Bip01_Neck, X, 0.24 * read, root);
         nod(bones.Bip01_Head, X, 0.16 * read, root);
+      }
+      if (push > 0.001) {
+        for (const [side, s] of [['R', -1], ['L', 1]]) {
+          reachTo(bones, side, world(s * 0.17, 1.07, 0.3), facing(s * 0.7, -1, -0.5), push);
+          aimHand(bones, side, facing(-s * 0.06, -0.12, 1), facing(0, -1, 0.1), push);
+          curl(bones, side, facing(0, -1, 0.1), () => 0.7 * push);
+        }
       }
       paper.visible = read > 0.6;
       blink(person, time, 1.3);

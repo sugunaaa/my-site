@@ -1,4 +1,4 @@
-import { LIST_ITEMS, JOBS, PROJECTS, EDUCATION } from './content.js';
+import { LIST_ITEMS, JOBS, PROJECTS, EDUCATION, CONTACT } from './content.js';
 
 const el = (tag, cls, html) => {
   const n = document.createElement(tag);
@@ -124,6 +124,33 @@ export function createUI(root) {
     education: makeShelf('education', 'Open a book', EDUCATION),
   };
 
+  // ---- checkout: the bill, with the ways to get in touch
+  const bill = el('div', 'lift bill-wrap');
+  bill.hidden = true;
+  const slip = el('section', 'bill', `
+    <h2>Supermarket</h2>
+    <p class="cashier">Cashier: ${CONTACT.cashier}</p>
+    <table><tbody>${CONTACT.lines.map(([n, what, how]) => `<tr><td>${n} × ${what}</td><td>${how}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><th scope="row">Total</th><td>${CONTACT.total}</td></tr></tfoot></table>
+    <h3>Get in touch</h3>
+    <p class="mail"><a href="mailto:${CONTACT.email}">${CONTACT.email}</a><button class="copy" type="button">Copy</button></p>
+    <p class="links">${LINKS(CONTACT.links)}</p>
+    <div class="bars" aria-hidden="true"></div>
+    <p class="foot">${CONTACT.footer}</p>`);
+  slip.tabIndex = -1;
+  slip.setAttribute('aria-label', 'Your bill');
+  bill.append(slip);
+  const copyBtn = slip.querySelector('.copy');
+  copyBtn.addEventListener('click', async () => {
+    let ok = true;
+    await navigator.clipboard.writeText(CONTACT.email).catch(() => (ok = false));
+    // no clipboard access: select the address instead, ready to copy by hand
+    if (!ok) getSelection().selectAllChildren(slip.querySelector('.mail a'));
+    copyBtn.textContent = ok ? 'Copied' : 'Selected';
+    live.textContent = ok ? 'Email address copied' : 'Email address selected';
+    setTimeout(() => (copyBtn.textContent = 'Copy'), 1800);
+  });
+
   // ---- corner buttons
   const openBtn = el('button', 'btn open-list', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>Shopping List`);
   openBtn.hidden = true;
@@ -145,7 +172,7 @@ export function createUI(root) {
   const skipBtn = el('button', 'btn skip', 'Skip walk');
   skipBtn.hidden = true;
 
-  root.append(title, talk, lift, ...Object.values(shelves).map((x) => x.root), deskBtn, exitBtn, openBtn, skipBtn, listWrap, live);
+  root.append(title, talk, lift, ...Object.values(shelves).map((x) => x.root), bill, deskBtn, exitBtn, openBtn, skipBtn, listWrap, live);
 
   let typing = null;
   const finishTyping = () => typing?.finish();
@@ -184,6 +211,11 @@ export function createUI(root) {
       job.hidden = false;
       job.scrollTop = 0;
       if (listWrap.hidden) job.focus({ preventScroll: true });
+    },
+    showBill(on) {
+      bill.hidden = !on;
+      slip.scrollTop = 0;
+      if (on && listWrap.hidden) slip.focus({ preventScroll: true });
     },
     // shows the front door; resolves when the visitor goes in
     enter: () =>
