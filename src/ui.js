@@ -1,4 +1,4 @@
-import { LIST_ITEMS } from './content.js';
+import { LIST_ITEMS, JOBS } from './content.js';
 
 const el = (tag, cls, html) => {
   const n = document.createElement(tag);
@@ -51,11 +51,29 @@ export function createUI(root) {
   const said = card.querySelector('.said');
   const unsaid = card.querySelector('.unsaid');
 
+  // ---- elevator: job details, and the buttons for each floor
+  const lift = el('div', 'lift');
+  lift.hidden = true;
+  const job = el('section', 'job');
+  job.tabIndex = -1;
+  job.hidden = true;
+  const floors = el('div', 'floors', '<h2 id="floors-title">Which floor?</h2>');
+  floors.setAttribute('role', 'group');
+  floors.setAttribute('aria-labelledby', 'floors-title');
+  const floorBtns = [{ floor: 0, short: 'Ground floor' }, ...JOBS].map((j) => {
+    const b = el('button', 'floor', `<span class="floor-num">${j.floor || 'G'}</span><span>${j.short}</span>`);
+    b.addEventListener('click', () => api.onFloor?.(j));
+    floors.append(b);
+    return [j.floor, b];
+  });
+  const lightFloor = (floor) => floorBtns.forEach(([n, b]) => (n === floor ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
+  lift.append(job, floors);
+
   // ---- corner buttons
   const openBtn = el('button', 'btn open-list', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>Shopping List`);
   openBtn.hidden = true;
-  const homeBtn = el('button', 'btn home', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5l-7 7 7 7M3 12h18"/></svg>Back to entrance`);
-  homeBtn.hidden = true;
+  const exitBtn = el('button', 'btn exit', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3H4v18h6M9 12h12M16 7l5 5-5 5"/></svg>Exit`);
+  exitBtn.hidden = true;
   const deskBtn = el('button', 'btn desk', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9h20M5 9v12M19 9v12M12 21v-8M9 16l3-3 3 3"/></svg><span>Raise desk</span>`);
   deskBtn.hidden = true;
   const setDesk = (up) => {
@@ -63,14 +81,16 @@ export function createUI(root) {
     deskBtn.lastElementChild.textContent = up ? 'Lower desk' : 'Raise desk';
   };
   let atDesk = false;
+  let inRoom = false;
   const corner = (on) => {
-    openBtn.hidden = homeBtn.hidden = !on;
+    openBtn.hidden = !on;
+    exitBtn.hidden = !(on && inRoom);
     deskBtn.hidden = !(on && atDesk);
   };
   const skipBtn = el('button', 'btn skip', 'Skip walk');
   skipBtn.hidden = true;
 
-  root.append(title, talk, deskBtn, homeBtn, openBtn, skipBtn, listWrap, live);
+  root.append(title, talk, lift, deskBtn, exitBtn, openBtn, skipBtn, listWrap, live);
 
   let typing = null;
   const finishTyping = () => typing?.finish();
@@ -79,12 +99,34 @@ export function createUI(root) {
   const api = {
     onPick: null,
     onSkip: null,
-    onHome: null,
+    onExit: null,
     onDesk: null,
+    onFloor: null,
+    // the way out only shows inside a room
+    inRoom: (on) => (inRoom = on),
     // the desk control only shows in Suguna's room
     atDesk(on) {
       atDesk = on;
       setDesk(false);
+    },
+    showLift(on) {
+      lift.hidden = !on;
+      job.hidden = true;
+      floors.classList.remove('riding');
+      lightFloor(0);
+    },
+    // while travelling: light the button and clear the last job away
+    travel(floor) {
+      job.hidden = true;
+      floors.classList.add('riding');
+      lightFloor(floor);
+    },
+    showJob(j) {
+      floors.classList.remove('riding');
+      job.innerHTML = `<h2>${j.role}</h2><p class="place">${j.place}</p><p class="dates">${j.dates}</p><ul>${j.points.map((p) => `<li>${p.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')}</li>`).join('')}</ul>`;
+      job.hidden = false;
+      job.scrollTop = 0;
+      if (listWrap.hidden) job.focus({ preventScroll: true });
     },
     // shows the front door; resolves when the visitor goes in
     enter: () =>
@@ -179,7 +221,7 @@ export function createUI(root) {
     setDesk(up);
     api.onDesk?.(up);
   });
-  homeBtn.addEventListener('click', () => api.onHome?.());
+  exitBtn.addEventListener('click', () => api.onExit?.());
   closeBtn.addEventListener('click', () => api.closeList());
   listWrap.addEventListener('click', (e) => e.target === listWrap && api.closeList());
   skipBtn.addEventListener('click', () => api.onSkip?.());

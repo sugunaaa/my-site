@@ -43,11 +43,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .enter { min-height: 54px; padding: 0 34px; font-size: 18px; }
 
 .open-list, .skip { position: fixed; right: 20px; bottom: var(--edge); }
-.home { position: fixed; left: 20px; bottom: var(--edge); }
+.exit { position: fixed; left: 20px; bottom: var(--edge); }
 .desk { position: fixed; right: 20px; top: max(20px, env(safe-area-inset-top)); }
 .desk svg path { transition: transform .3s; }
 .desk.up svg { transform: scaleY(-1); }
-.open-list, .home, .desk { display: flex; align-items: center; gap: 9px; }
+.open-list, .exit, .desk { display: flex; align-items: center; gap: 9px; }
 .skip { font-size: 14px; min-height: 38px; }
 
 /* ---- the paper list */
@@ -105,10 +105,37 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .choice:hover { background: var(--pink); border-color: var(--pink); }
 @keyframes rise { from { transform: translateY(10px); opacity: 0; } }
 
+/* ---- elevator */
+.lift { position: fixed; right: 20px; top: 20px; bottom: calc(var(--edge) + 58px); width: 410px; display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; pointer-events: none; }
+.lift > * { pointer-events: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 2px; }
+.lift h2 { margin: 0; font-weight: 600; text-wrap: balance; }
+.job { min-height: 0; overflow: auto; padding: 18px 22px; outline: none; animation: rise .5s ease-out; }
+.job, .card { scrollbar-width: thin; scrollbar-color: rgba(214, 255, 243, .3) transparent; }
+.job:not([hidden]) + .floors h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.job h2 { font-size: 22px; line-height: 1.2; }
+.job p { margin: 6px 0 0; font-size: 15px; line-height: 1.4; }
+.job .place { color: #ffc27a; font-weight: 600; }
+.job ul { margin: 14px 0 0; padding: 0 0 0 17px; font-size: 15px; line-height: 1.5; }
+.job li + li { margin-top: 9px; }
+.job strong { color: #fff; font-weight: 800; }
+.job li::marker { color: #ffc27a; }
+.floors { position: relative; flex: none; padding: 10px 8px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.floors h2 { grid-column: 1 / -1; padding: 2px 6px 4px; font-size: 15px; }
+.floor { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; padding: 5px 2px; border: 0; background: none; font-size: 13px; font-weight: 600; line-height: 1.2; }
+.floor-num { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid #a8803f; border-radius: 50%; transition: background .2s, color .2s; }
+.floor:hover .floor-num { background: rgba(255, 176, 77, .25); }
+.floor[aria-current] .floor-num { background: #ffb04d; color: #1a1006; }
+.riding .floor { cursor: default; }
+.riding .floor:not([aria-current]) { opacity: .5; }
+
 @media (max-width: 900px) {
+  .lift { left: 12px; right: 12px; top: auto; width: auto; gap: 8px; }
+  .job { max-height: 40vh; padding: 14px 16px; }
+  .job h2 { font-size: 19px; }
+  .job ul { margin-top: 10px; line-height: 1.45; }
   .talk { width: calc(100vw - 24px); bottom: calc(var(--edge) + 58px); }
   .open-list, .desk { right: 12px; }
-  .home { left: 12px; }
+  .exit { left: 12px; }
   .btn { padding: 0 13px; }
   .card { padding: 14px 16px; }
   .line { font-size: 15px; line-height: 1.45; }

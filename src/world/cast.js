@@ -99,7 +99,7 @@ export function makePlayer(person, clips) {
   return {
     root,
     // distance: metres walked; walk / reach / read: 0..1 blends; handle: what the right hand grips
-    set({ distance = 0, walk = 0, reach = 0, read = 0, handle = null, time = 0 }) {
+    set({ distance = 0, walk = 0, reach = 0, read = 0, handle = null, press = false, time = 0 }) {
       const w = clamp01(walk);
       poser.pose({
         stride: [((distance / STRIDE_LENGTH) % 1) * stride.duration, w],
@@ -107,7 +107,12 @@ export function makePlayer(person, clips) {
         door: [1.65, (1 - w) * reach],
       });
       root.updateMatrixWorld(true);
-      if (handle) {
+      if (handle && press) {
+        // one finger out, the rest folded
+        reachTo(bones, 'R', handle.getWorldPosition(v()).add(facing(-0.01, -0.03, -0.175)), facing(-0.6, -1, -0.1), reach);
+        aimHand(bones, 'R', facing(0.05, 0.12, 1), facing(0.35, -1, 0), reach);
+        curl(bones, 'R', facing(0.35, -1, 0), (n) => (n === 1 ? 0.04 : 0.8) * reach);
+      } else if (handle) {
         reachTo(bones, 'R', handle.getWorldPosition(v()).add(facing(0.03, -0.01, -0.085)), facing(-0.5, -1, -0.2), reach);
         aimHand(bones, 'R', facing(0, 0.1, 1), facing(1, 0, 0), reach);
         curl(bones, 'R', facing(1, 0, 0), () => 0.75 * reach);

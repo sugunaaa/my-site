@@ -3,14 +3,14 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 
 // A soft mirror laid over the floors: polished vinyl inside, wet asphalt outside.
 export function makeGloss() {
-  const gloss = new Reflector(new THREE.PlaneGeometry(40, 42), {
+  const gloss = new Reflector(new THREE.PlaneGeometry(40, 48), {
     textureWidth: 640,
     textureHeight: 400,
     multisample: 0,
     clipBias: 0.002,
     shader: {
       name: 'FloorGloss',
-      uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null } },
+      uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, strength: { value: 1 } },
       vertexShader: /* glsl */ `
         uniform mat4 textureMatrix;
         varying vec4 vUvp;
@@ -22,6 +22,7 @@ export function makeGloss() {
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D tDiffuse;
+        uniform float strength;
         varying vec4 vUvp;
         varying vec3 vWorld;
         void main() {
@@ -43,13 +44,13 @@ export function makeGloss() {
           float facing = abs(normalize(cameraPosition - vWorld).y);
           float fresnel = mix(0.16, 0.72, pow(1.0 - facing, 3.0));
           float wet = mix(1.0, 0.45 + 0.75 * smoothstep(-0.35, 0.5, puddle), outside);
-          gl_FragColor = vec4(sum / total, fresnel * wet);
+          gl_FragColor = vec4(sum / total, fresnel * wet * strength);
         }`,
     },
   });
   gloss.material.transparent = true;
   gloss.material.depthWrite = false;
   gloss.rotation.x = -Math.PI / 2;
-  gloss.position.set(0, 0.024, 4);
+  gloss.position.set(0, 0.024, 1);
   return gloss;
 }

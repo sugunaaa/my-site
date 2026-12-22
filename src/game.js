@@ -8,53 +8,14 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildSupermarket } from './world/supermarket.js';
 import { makeGloss } from './world/floor.js';
 import { buildSecret } from './world/secret.js';
+import { buildElevator, LIFT_X } from './world/elevator.js';
+import { ROUTES } from './journeys.js';
 import { loadPeople } from './world/people.js';
 import { makePlayer, makeCoder } from './world/cast.js';
 import { clamp01, keyframes, smooth, lerp } from './world/helpers.js';
 
-const V = (x, z) => new THREE.Vector3(x, 0, z);
-const path = (...pts) => new THREE.CatmullRomCurve3(pts.map(([x, z]) => V(x, z)), false, 'centripetal');
 const turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
-
-/*
- * A scene is a pure function of its own clock: pose(t) places the player, doors,
- * lights and camera for any t. Skipping is just jumping to t = length.
- * Camera rows: [time, x, y, z, lookX, lookY, lookZ]
- */
-const ENTER_PATH = path([0, 10.6], [0, 7], [0, 0.6]);
-const TO_COOLER = path([0, 0.6], [0, -1], [0.2, -3], [1.2, -5.5]);
-const TO_ROOM = path([1.2, -5.5], [1.72, -6.3], [1.95, -8], [1.95, -10.5], [1.25, -13.45]);
-
-const ENTER = 4.4;
-const WALK_A = 2.7;
-const DOOR = 1.4;
-const WALK_B = 3.5;
-
-const SCENES = {
-  title: { length: 0, cam: [[0, 0, 1.75, 18.2, 0, 1.75, 8]] },
-  enter: {
-    length: ENTER + 0.9,
-    cam: [
-      [0, 0, 1.75, 18.2, 0, 1.75, 8],
-      [2, 0, 1.75, 12.2, 0, 1.6, 4],
-      [3.7, 0, 1.8, 6.6, 0, 1.4, -2],
-      [ENTER + 0.9, 0.1, 1.85, 4.5, 0.05, 1.28, -3],
-    ],
-  },
-  whoami: {
-    length: WALK_A + DOOR + WALK_B + 1.3,
-    cam: [
-      [0, 0.1, 1.85, 4.5, 0.05, 1.28, -3],
-      [1.4, -0.35, 1.75, 1.2, 0.6, 1.3, -5.5],
-      [2.7, -0.55, 1.62, -2.5, 1.7, 1.35, -6.6],
-      [4.1, 0.7, 1.62, -3.0, 1.95, 1.6, -9],
-      [5.1, 1.68, 1.68, -5.1, 1.95, 1.65, -10],
-      [6.2, 1.95, 1.68, -8.0, 2.05, 1.5, -13],
-      [7.2, 2.3, 1.6, -10.4, 2.4, 1.2, -15],
-      [8.9, 2.95, 1.4, -12.3, 2.86, 0.78, -14.9],
-    ],
-  },
-};
+const PARTS = { store: false, secret: false, lift: false, outdoors: false };
 
 export async function createGame(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -85,6 +46,7 @@ export async function createGame(canvas) {
   const store = buildSupermarket(scene);
   const people = await loadPeople();
   const secret = buildSecret(scene, makeCoder(people.coder, people.clips));
+  const lift = buildElevator(scene);
   const gloss = makeGloss();
   scene.add(gloss);
   const player = makePlayer(people.player, people.clips);
@@ -130,6 +92,8 @@ export async function createGame(canvas) {
 
   // ---- state
   let current = 'title';
+  let journey = ROUTES.title.title; // how she got, or is getting, to `current`
+  let seen = PARTS;
   let t = 0;
   let playing = false;
   let done = null;
@@ -138,7 +102,12 @@ export async function createGame(canvas) {
   let clock = 0;
   let desk = 0; // 0 = sitting height, 1 = standing
   let deskTarget = 0;
+  // the elevator's journey: storey to storey, `t` seconds in
+  let ride = { from: 0, to: 0, t: 0, length: 0 };
+  let rideDone = null;
+  const parked = (floor) => ({ from: floor, to: floor, t: 0, length: 0 });
   let greet = 0; // seconds since she turned to say hello
+  const arrived = () => t >= journey.length;
 
   // Dim the shop lights as the player steps into the passage.
   function mood(k) {
@@ -150,86 +119,117 @@ export async function createGame(canvas) {
     bloom.strength = lerp(0.3, 0.4, k);
   }
 
-  function place(curve, u, headingFrom, headingTo, uIn = 0.12, uOut = 0.85) {
+  function place({ curve, a0, a1, uIn, uOut }, u) {
     const p = curve.getPointAt(u);
     const d = curve.getTangentAt(Math.min(0.995, Math.max(0.005, u)));
     let a = Math.atan2(d.x, d.z);
-    a = turn(headingFrom, a, smooth(0, uIn, u));
-    a = turn(a, headingTo, smooth(uOut, 1, u));
+    a = turn(a0, a, smooth(0, uIn, u));
+    a = turn(a, a1, smooth(uOut, 1, u));
     player.root.position.copy(p);
     player.root.rotation.y = a;
     return u * curve.getLength();
   }
 
-  const AWAY = Math.PI; // facing the back of the store
-  const TO_HANDLE = Math.atan2(1.42 - 1.2, -5.93 + 5.5);
-  const TO_CODER = Math.atan2(3.1 - 1.25, -14.5 + 13.45);
+  // Where the elevator is, how far its gate is open, and what she is doing about it.
+  function rideNow() {
+    const { from, to, t: r, length } = ride;
+    if (!length) return { at: to, gate: to ? 1 : 0, press: 0, moving: 0 };
+    const shut = from ? 0.9 : 0.55;
+    const opens = length - 1.1;
+    const k = clamp01((r - shut) / (opens - shut));
+    return {
+      at: lerp(from, to, smooth(0, 1, smooth(0, 1, k)) * 0.5 + smooth(0, 1, k) * 0.5),
+      gate: Math.max(from ? 1 - smooth(0.1, 0.9, r) : 0, to ? smooth(opens, length - 0.1, r) : 0),
+      press: smooth(0, 0.4, r) * (1 - smooth(0.65, 1.15, r)),
+      moving: smooth(0, 0.12, k) * (1 - smooth(0.9, 1, k)),
+    };
+  }
 
+  // Place everything for the moment `t` of the current journey.
   function pose() {
-    let camT = t;
-    let turnK = 0;
-    if (current === 'title') {
-      store.setEntrance(0);
-      store.setSecretDoor(0);
-      place(ENTER_PATH, 0, AWAY, AWAY);
-      player.set({ time: clock });
-      mood(0);
-    } else if (current === 'enter') {
-      const u = smooth(0, 1, t / ENTER) * 0.4 + (Math.min(t, ENTER) / ENTER) * 0.6;
-      const distance = place(ENTER_PATH, u, AWAY, AWAY);
-      store.setEntrance(smooth(0, 0.8, t) - smooth(ENTER - 0.6, ENTER + 0.3, t));
-      player.set({ distance, walk: smooth(0, 0.35, t) - smooth(ENTER - 0.4, ENTER, t), read: smooth(ENTER - 0.1, ENTER + 0.7, t), time: clock });
-      mood(0);
-    } else {
-      const doorEnd = WALK_A + DOOR;
-      const read = 1 - smooth(0, 0.5, t);
-      let distance;
-      let walk = 0;
-      let reach = 0;
-      if (t < doorEnd) {
-        const s = Math.min(1, t / WALK_A);
-        distance = place(TO_COOLER, s * 0.6 + smooth(0, 1, s) * 0.4, AWAY, TO_HANDLE);
-        walk = smooth(0, 0.35, t) - smooth(WALK_A - 0.4, WALK_A, t);
-        reach = smooth(WALK_A - 0.45, WALK_A + 0.1, t) - smooth(doorEnd - 0.85, doorEnd - 0.25, t);
-      } else {
-        const s = Math.min(1, (t - doorEnd) / WALK_B);
-        distance = place(TO_ROOM, s * 0.6 + smooth(0, 1, s) * 0.4, TO_HANDLE, TO_CODER);
-        walk = smooth(doorEnd, doorEnd + 0.35, t) - smooth(doorEnd + WALK_B - 0.45, doorEnd + WALK_B, t);
-      }
-      store.setEntrance(0);
-      store.setSecretDoor(smooth(WALK_A + 0.15, doorEnd + 0.15, t));
-      store.group.updateMatrixWorld();
-      player.set({ distance, walk, reach, read, handle: store.handle, time: clock });
-      mood(smooth(WALK_A + 0.5, WALK_A + DOOR + 1.1, t));
-      const arrive = doorEnd + WALK_B;
-      turnK = smooth(arrive - 0.4, arrive + 0.9, t);
+    const cab = rideNow();
+    const { parts, shots } = journey;
+    const part = parts.findLast((p) => t >= p.start);
+    const local = t - part.start;
+
+    // a door can still be swinging shut while she is on to the next leg
+    const door = (name) => Math.max(...parts.map((p) => p[name]?.(t - p.start) ?? 0));
+    store.setEntrance(door('entrance'));
+    store.setSecretDoor(door('secret'));
+    store.setStaffDoor(door('staff'));
+    store.group.updateMatrixWorld();
+    lift.set({ at: cab.at, gate: cab.gate, call: ride.to });
+    lift.lobby.set({ doors: door('landing'), ...part.lobby?.(local), level: seen.store ? smooth(0.1, 1, door('staff')) : 1 });
+    lift.group.updateMatrixWorld();
+
+    const path = part.walks.findLast((w) => local >= w.from) ?? part.walks[0];
+    const distance = place(path, path.at(local));
+    let walk = 0;
+    for (const w of part.walks) walk += smooth(w.from, w.from + 0.35, local) - smooth(w.to - 0.4, w.to, local);
+    let hand = null;
+    let reach = 0;
+    for (const p of parts) for (const h of p.hands ?? []) {
+      const k = smooth(h.from, h.held, t - p.start) - smooth(h.let, h.to, t - p.start);
+      if (k > 0) [hand, reach] = [h, k];
     }
+    const pressing = ride.length > 0;
+    const targets = { cooler: store.handle, staff: store.staffHandle, call: lift.lobby.call };
+    player.set({
+      distance, walk, time: clock,
+      read: part.read?.(local) ?? 0,
+      reach: pressing ? cab.press : reach,
+      press: pressing || !!hand?.press,
+      handle: pressing ? lift.press : targets[hand?.on] ?? null,
+    });
+    mood(part.mood?.(local) ?? 0);
+    const turnK = part.turn?.(local) ?? 0;
     secret.setTurn(turnK);
     secret.setDesk(smooth(0, 1, desk));
     secret.coder.set({ look: turnK, greet, talk: talking, time: clock });
 
-    const [x, y, z, lx, ly, lz] = keyframes(SCENES[current].cam, camT);
+    const [x, y, z, lx, ly, lz] = keyframes(shots.findLast((s) => t >= s[0][0]) ?? shots[0], t);
     const sway = playing ? 0 : 1;
     // step back on tall screens so the whole sign fits, then ease in while walking
     const narrow = clamp01((1.3 - camera.aspect) / 0.84);
     const back = current === 'title' ? 1 : current === 'enter' ? 1 - smooth(0, 2.4, t) : 0;
     camera.position.set(x + Math.sin(clock * 0.5) * 0.025 * sway, y + Math.sin(clock * 0.7) * 0.015 * sway, z + back * narrow * 6.5);
     // on phones, aim between Suguna and her dog so both fit
-    const pan = current === 'whoami' ? narrow * 0.34 * smooth(7.2, 8.9, t) : 0;
+    const pan = current === 'whoami' ? narrow * 0.34 * smooth(journey.length - 1.7, journey.length, t) : 0;
     camera.position.x += pan * 0.6;
     camera.lookAt(lx + pan, ly, lz);
+    if (current === 'experience' && cab.at > 0) {
+      // lean out over the threshold while the gate is open; shudder a little on the move
+      const out = smooth(0.25, 1, cab.gate);
+      const shake = calm.matches ? 0 : cab.moving * 0.004;
+      camera.position.set(LIFT_X + Math.sin(clock * 31) * shake + Math.sin(clock * 0.5) * 0.02, lerp(1.55, 1.6, out) + Math.sin(clock * 43) * shake, lerp(-10.5, -12.8, out) + narrow * 0.4 * out);
+      camera.lookAt(LIFT_X, lerp(1.55, 1.2, out), -16.7);
+      // slide the picture aside to make room for the job details
+      const [w, h] = [window.innerWidth, window.innerHeight];
+      if (w > 900) camera.setViewOffset(w, h, out * 215, 0, w, h);
+      else camera.setViewOffset(w, h, 0, out * h * 0.23, w, h);
+    } else if (camera.view?.enabled) camera.clearViewOffset();
   }
 
   function frame(dt) {
     clock += dt;
-    if (current !== 'whoami') desk = deskTarget = 0;
+    if (current !== 'whoami') deskTarget = 0;
+    if (!seen.secret) desk = 0;
     const step = calm.matches ? 1 : dt / 2.6; // a desk motor takes its time
     desk += Math.max(-step, Math.min(step, deskTarget - desk));
     talking += (talkTarget - talking) * Math.min(1, dt * 6);
-    greet = current === 'whoami' && t > WALK_A + DOOR + WALK_B + 0.25 ? greet + dt : 0;
+    greet = current === 'whoami' && t > journey.length - 1.05 ? greet + dt : 0;
+    if (ride.length && ride.t < ride.length) {
+      ride.t = Math.min(ride.length, ride.t + dt);
+      if (ride.t >= ride.length) {
+        ride = parked(ride.to);
+        const cb = rideDone;
+        rideDone = null;
+        cb?.();
+      }
+    }
     if (playing) {
-      t = Math.min(SCENES[current].length, t + dt);
-      if (t >= SCENES[current].length) {
+      t = Math.min(journey.length, t + dt);
+      if (t >= journey.length) {
         playing = false;
         const cb = done;
         done = null;
@@ -237,15 +237,25 @@ export async function createGame(canvas) {
         cb?.();
       }
     }
+    // only draw, and light, the part of the world the camera can see
+    const part = journey.parts.findLast((p) => t >= p.start);
+    seen = { ...PARTS, ...part.see(t - part.start) };
     pose();
     film.uniforms.time.value = calm.matches ? 0 : clock % 10;
     store.update(clock, calm.matches);
-    if (current === 'whoami') secret.update(clock, calm.matches, greet > 0 ? 1 : 0);
-    // only draw, and light, the part of the world the camera can see
-    const inside = current === 'whoami';
-    store.group.visible = !(inside && t > 7);
-    store.setOutdoorLights(!inside);
-    secret.group.visible = inside && t > WALK_A;
+    if (seen.secret) secret.update(clock, calm.matches, greet > 0 ? 1 : 0);
+    const riding = current === 'experience' && arrived();
+    const { at, moving } = rideNow();
+    if (seen.lift) lift.update(clock, calm.matches, moving);
+    lift.group.visible = seen.lift;
+    lift.lobby.group.visible = !riding;
+    // the floor's shine belongs to the ground you are standing on, so it fades between storeys
+    const shine = riding ? 1 - smooth(0, 0.06, Math.abs(at - Math.round(at))) : 1;
+    gloss.material.uniforms.strength.value = seen.lift && !seen.store ? shine * 0.55 : 1;
+    gloss.visible = shine > 0;
+    store.group.visible = seen.store;
+    store.setOutdoorLights(seen.outdoors);
+    secret.group.visible = seen.secret;
     composer.render(dt);
   }
 
@@ -261,11 +271,17 @@ export async function createGame(canvas) {
   }
 
   // Draw each lighting setup once now, so nothing stalls mid-walk later.
-  for (const [name, at] of [['whoami', 1], ['whoami', 3.8], ['whoami', 8.9], ['title', 0]]) {
-    current = name;
+  const warm = (to, from, at, floor = 0) => {
+    current = to;
+    journey = ROUTES[to][from];
     t = at;
+    ride = parked(floor);
     frame(0);
-  }
+  };
+  for (const at of [1, 3.8, 9]) warm('whoami', 'enter', at);
+  for (const at of [5.5, 7, 11]) warm('experience', 'enter', at);
+  for (const floor of [0, 1, 2, 3]) warm('experience', 'enter', 14, floor);
+  warm('title', 'title', 0);
 
   const timer = new THREE.Timer();
   timer.connect(document);
@@ -280,28 +296,38 @@ export async function createGame(canvas) {
     get scene() {
       return current;
     },
+    // walk to a place from wherever she is now
     play(name) {
+      journey = ROUTES[name][current] ?? Object.values(ROUTES[name])[0];
       current = name;
       t = 0;
       greet = 0;
       playing = true;
+      ride = parked(0);
+      rideDone = null;
       return new Promise((resolve) => (done = resolve));
     },
-    // cut to the first frame of a scene and hold there
-    show(name) {
-      current = name;
-      t = 0;
-      playing = false;
-      done = null;
-      greet = talking = 0;
-    },
     skip() {
-      if (playing) t = SCENES[current].length;
+      if (playing) t = journey.length;
+      if (ride.length) ride.t = ride.length;
+    },
+    // take the elevator to a floor; resolves once the gate is open
+    ride(floor) {
+      if (ride.length || ride.to === floor) return Promise.resolve();
+      const from = ride.to;
+      if (calm.matches) {
+        ride = parked(floor);
+        return Promise.resolve();
+      }
+      ride = { from, to: floor, t: 0, length: (from ? 0.9 : 0.55) + 1.5 + 0.75 * Math.abs(floor - from) + 1.1 };
+      return new Promise((resolve) => (rideDone = resolve));
     },
     raiseDesk: (on) => (deskTarget = on ? 1 : 0),
     setTalking: (on) => (talkTarget = on ? 1 : 0),
     // development helper: freeze any scene at any moment
-    seek(name, at) {
+    seek(name, from, at, floor = 0) {
+      ride = parked(floor);
+      journey = ROUTES[name][from];
       current = name;
       t = at;
       playing = false;

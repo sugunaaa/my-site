@@ -32,8 +32,9 @@ async function start() {
 
   let busy = true;
   let conversation = 0;
+  let floor = 0; // where the elevator is
 
-  // Play a walking scene, or cut straight to its end for reduced motion.
+  // Walk somewhere from wherever she is, or cut straight to its end for reduced motion.
   async function walk(name) {
     ui.showCorner(false);
     const finished = game.play(name);
@@ -60,6 +61,7 @@ async function start() {
       await walk('whoami');
       busy = false;
       ui.atDesk(true);
+      ui.inRoom(true);
     }
     ui.showCorner(true);
     if (!(await say(WHO_AM_I.greeting, id))) return;
@@ -69,11 +71,67 @@ async function start() {
     await say(WHO_AM_I.intro, id); // this box stays open
   }
 
-  ui.onPick = (item) => {
+  async function experience() {
+    if (game.scene === 'experience') return;
+    busy = true;
+    await walk('experience');
+    busy = false;
+    ui.inRoom(true);
+    ui.showCorner(true);
+    ui.showLift(true);
+  }
+
+  // Take the elevator down to the store; the walk out starts from there.
+  async function descend() {
+    if (!floor) return;
+    floor = 0;
+    ui.showCorner(false);
+    ui.travel(0);
+    ui.showSkip(!calm.matches);
+    await game.ride(0);
+    ui.showSkip(false);
+  }
+
+  ui.onFloor = async (job) => {
+    if (busy || (floor && floor === job.floor)) return;
+    busy = true;
+    if (!job.floor) {
+      // the ground floor is the store itself
+      busy = false;
+      return ui.onExit();
+    }
+    floor = job.floor;
+    ui.showCorner(false);
+    ui.travel(floor);
+    await game.ride(floor);
+    busy = false;
+    ui.showCorner(true);
+    ui.showJob(job);
+    ui.check('experience');
+  };
+
+  // put away whatever the last place left on screen
+  function tidy() {
+    conversation++; // drops any line still being spoken
+    game.setTalking(false);
+    ui.hideTalk();
+    ui.showLift(false);
+    ui.atDesk(false);
+    ui.inRoom(false);
+    ui.showCorner(false);
+  }
+
+  const VISITS = { whoami: whoAmI, experience };
+  ui.onPick = async (item) => {
     if (busy) return;
     if (!item.ready) return ui.note(`"${item.label}" isn't on the shelf yet. Check back soon!`);
     ui.closeList();
-    if (item.id === 'whoami') whoAmI();
+    if (game.scene !== item.id) {
+      busy = true;
+      await descend();
+      tidy();
+    }
+    VISITS[item.id]();
   };
 
   async function arrive() {
@@ -83,19 +141,16 @@ async function start() {
     ui.openList();
   }
 
-  ui.onHome = async () => {
+  // step back into the store, just outside the room, with the list out again
+  ui.onExit = async () => {
     if (busy) return;
     busy = true;
-    conversation++; // drops any line still being spoken
-    game.setTalking(false);
-    ui.hideTalk();
-    ui.atDesk(false);
-    ui.showCorner(false);
-    fade.classList.remove('clear');
-    await new Promise((r) => setTimeout(r, calm.matches ? 0 : 600));
-    game.show('title');
-    fade.classList.add('clear');
-    arrive();
+    const outside = game.scene === 'whoami' ? 'byCooler' : 'byStaff';
+    await descend();
+    tidy();
+    await walk(outside);
+    busy = false;
+    ui.openList();
   };
 
   arrive();

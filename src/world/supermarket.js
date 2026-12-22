@@ -42,6 +42,14 @@ export function buildSupermarket(scene) {
   floor.rotation.x = -Math.PI / 2;
   floor.castShadow = false;
 
+  // the corner beside the coolers, in front of the elevator
+  const cornerTiles = tiles.clone();
+  cornerTiles.repeat.set(1.567, 0.598);
+  cornerTiles.offset.set(0, 0.3);
+  const corner = mesh(new THREE.PlaneGeometry(2.35, 0.9), new THREE.MeshStandardMaterial({ map: cornerTiles, roughness: 0.4 }), -7.825, 0, -6.45, g);
+  corner.rotation.x = -Math.PI / 2;
+  corner.castShadow = false;
+
   const ceiling = box(HALF_W * 2, 0.1, 15, mat('#10151a', { roughness: 1 }), 0, H + 0.05, 0.6, g);
   ceiling.castShadow = false;
   for (const x of [-6.4, -4.3, 0, 4.3, 6.4])
@@ -62,7 +70,10 @@ export function buildSupermarket(scene) {
   const holeR = DOOR_X + UNIT / 2;
   const back = COOLER_Z - 0.9;
   const wall = (x0, x1, y0, y1) => (box(x1 - x0, y1 - y0, 0.1, wallMat, (x0 + x1) / 2, (y0 + y1) / 2, back, g).castShadow = false);
-  wall(-HALF_W, holeL, 0, H);
+  const [staffL, staffR, staffH] = [-8.3, -7.33, 2.16];
+  wall(-HALF_W, staffL, 0, H);
+  wall(staffL, staffR, staffH, H);
+  wall(staffR, holeL, 0, H);
   wall(holeR, HALF_W, 0, H);
   wall(holeL, holeR, 2.45, H);
 
@@ -104,7 +115,7 @@ export function buildSupermarket(scene) {
   for (const s of [-1, 1]) box(0.15, 3.16, 0.98, black, s * (UNIT * 5 + 0.075), 1.58, COOLER_Z - 0.4, g);
   for (const [x, c, i] of [[-1.6, '#9ff5e6', 4.5], [DOOR_X, '#ff5fa6', 3.4]]) {
     const l = new THREE.PointLight(c, i, 5.5, 1.7);
-    l.position.set(x, 1.5, COOLER_Z + 1.5);
+    l.position.set(x, x < 0 ? 2.75 : 1.5, COOLER_Z + 1.5); // the left one hangs clear of her head
     g.add(l);
   }
 
@@ -135,6 +146,34 @@ export function buildSupermarket(scene) {
   );
   stencil.rotation.y = Math.PI;
   doorStock.build(secretDoor);
+
+  // ---- STAFF ONLY: the heavy landing door of an old elevator, back left corner
+  const enamel = mat('#3f5a55', { roughness: 0.5, metalness: 0.2 });
+  for (const x of [staffL - 0.05, staffR + 0.05]) box(0.1, staffH + 0.1, 0.2, black, x, (staffH + 0.1) / 2, back + 0.04, g);
+  box(staffR - staffL + 0.2, 0.1, 0.2, black, (staffL + staffR) / 2, staffH + 0.05, back + 0.04, g);
+  const staffDoor = new THREE.Group();
+  staffDoor.position.set(staffR, 0, back + 0.04);
+  g.add(staffDoor);
+  const sw = staffR - staffL;
+  rbox(sw - 0.02, staffH - 0.02, 0.05, 0.01, enamel, -sw / 2, staffH / 2, 0, staffDoor);
+  for (const y of [0.42, staffH - 0.22]) rbox(sw - 0.18, 0.02, 0.06, 0.006, mat('#324a46', { roughness: 0.5 }), -sw / 2, y, 0, staffDoor);
+  mesh(new THREE.TorusGeometry(0.135, 0.018, 12, 40), steel, -sw / 2, 1.66, 0.028, staffDoor);
+  mesh(new THREE.CircleGeometry(0.13, 40), glow('#ff9d45', 0.55), -sw / 2, 1.66, 0.028, staffDoor, false);
+  mesh(new THREE.PlaneGeometry(0.7, 0.35), new THREE.MeshBasicMaterial({ transparent: true, map: canvasTex(512, 256, (c) => {
+    c.fillStyle = '#d9d2bd';
+    c.textAlign = 'center';
+    c.font = '800 88px Archivo, sans-serif';
+    c.fillText('STAFF', 256, 108);
+    c.fillText('ONLY', 256, 196);
+  }) }), -sw / 2, 1.2, 0.027, staffDoor, false);
+  box(0.03, 0.34, 0.03, steel, -sw + 0.1, 1.14, 0.085, staffDoor);
+  for (const y of [0.98, 1.3]) box(0.022, 0.022, 0.07, steel, -sw + 0.1, y, 0.05, staffDoor);
+  const staffHandle = new THREE.Object3D();
+  staffHandle.position.set(-sw + 0.1, 1.14, 0.085);
+  staffDoor.add(staffHandle);
+  // a lit elevator arrow, in case anyone who isn't staff is wondering
+  rbox(1.0, 0.24, 0.07, 0.01, black, (staffL + staffR) / 2, 2.5, back + 0.1, g);
+  lit('ELEVATOR \u2191', 0.94, 0.18, { w: 768, h: 147, size: 96, weight: 800, spacing: 6, color: '#ffb45e' }, (staffL + staffR) / 2, 2.5, back + 0.14);
 
   // ---- shelving aisles
   const floaters = [];
@@ -284,11 +323,14 @@ export function buildSupermarket(scene) {
 
   stock.build(g);
   mergeStatic(secretDoor);
-  mergeStatic(g, [secretDoor, ...slide, ...floaters]);
+  mergeStatic(staffDoor);
+  mergeStatic(g, [secretDoor, staffDoor, ...slide, ...floaters]);
 
   return {
     group: g,
     handle,
+    staffHandle,
+    setStaffDoor: (k) => (staffDoor.rotation.y = k * 1.85),
     setOutdoorLights: (on) => outdoor.forEach((l) => (l.visible = on)),
     setEntrance: (k) => slide.forEach((d, i) => (d.position.x = (i ? 1 : -1) * (0.8 + k * 1.42))),
     setSecretDoor: (k) => (secretDoor.rotation.y = k * 2.0),
