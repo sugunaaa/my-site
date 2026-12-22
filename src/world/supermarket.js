@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mat, glow, mesh, box, rbox, cyl, canvasTex, textTex, rng, mergeStatic, Stock, LABEL_COUNT } from './helpers.js';
 import { FREEZER_X } from './freezer.js';
+import { GAP } from './library.js';
 
 export const DOOR_X = 1.95; // the cooler door that hides the passageway
 export const COOLER_Z = -6;
@@ -69,8 +70,21 @@ export function buildSupermarket(scene) {
     const duct = cyl(0.26, 0.26, 14, steel, s * 2.3, H - 0.32, 1, g, 20);
     duct.rotation.x = Math.PI / 2;
     duct.castShadow = false;
-    box(0.2, H, 15, wallMat, s * HALF_W, H / 2, 0.6, g).castShadow = false;
+    if (s < 0) box(0.2, H, 15, wallMat, s * HALF_W, H / 2, 0.6, g).castShadow = false;
   }
+
+  // ---- right wall, with a gap for aisle 7½ (world/library.js fills it with boxes)
+  const right = (z0, z1, y0, y1) => (box(0.2, y1 - y0, z1 - z0, wallMat, HALF_W, (y0 + y1) / 2, (z0 + z1) / 2, g).castShadow = false);
+  const opening = GAP.width / 2;
+  right(-6.9, -opening, 0, H);
+  right(opening, 8.1, 0, H);
+  right(-opening, opening, GAP.height, H);
+  for (const z of [-opening - 0.04, opening + 0.04]) box(0.3, GAP.height + 0.08, 0.08, black, HALF_W - 0.04, (GAP.height + 0.08) / 2, z, g);
+  box(0.3, 0.08, GAP.width + 0.16, black, HALF_W - 0.04, GAP.height + 0.04, 0, g);
+  box(0.02, 0.03, GAP.width, glow('#ffd9a0', 1.5), HALF_W - 0.2, GAP.height + 0.02, 0, g, false);
+  // stands in for the library while it isn't being drawn
+  const dusk = mesh(new THREE.PlaneGeometry(GAP.width, GAP.height), new THREE.MeshBasicMaterial({ color: '#0d0705' }), HALF_W + 0.1, GAP.height / 2, 0, g, false);
+  dusk.rotation.y = -Math.PI / 2;
 
   // ---- back wall (leaves a hole for the hidden passage)
   const holeL = DOOR_X - UNIT / 2;
@@ -194,6 +208,10 @@ export function buildSupermarket(scene) {
   const chill = mesh(new THREE.PlaneGeometry(1.5, coldH), new THREE.MeshBasicMaterial({ color: '#4d6c79' }), FREEZER_X, coldH / 2, back - 0.02, g, false);
 
   // ---- shelving aisles
+  // aisle 7½ is signed where it actually is
+  const half = lit('7½', 0.62, 0.31, { w: 256, h: 128, size: 104, weight: 800, spacing: 0, color: '#ffd9a0' }, HALF_W - 0.13, 2.62, 0);
+  half.rotation.y = -Math.PI / 2;
+
   const floaters = [];
   function gondola(cx, len, number, sign, look) {
     box(1.0, 0.14, len, black, cx, 0.07, 0, g);
@@ -346,6 +364,7 @@ export function buildSupermarket(scene) {
 
   return {
     hideChill: (on) => (chill.visible = !on),
+    hideDusk: (on) => (dusk.visible = !on),
     group: g,
     handle,
     staffHandle,

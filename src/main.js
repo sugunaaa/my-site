@@ -5,7 +5,7 @@ import '@fontsource/reenie-beanie/latin-400.css';
 import './styles.css';
 import { createGame } from './game.js';
 import { createUI } from './ui.js';
-import { WHO_AM_I, PROJECTS } from './content.js';
+import { WHO_AM_I } from './content.js';
 
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 const fade = document.getElementById('fade');
@@ -110,46 +110,48 @@ async function start() {
     ui.check('experience');
   };
 
-  async function projects() {
-    if (game.scene === 'projects') return;
+  // a place with things to open: freezers, or books
+  const browse = (name) => async () => {
+    if (game.scene === name) return;
     busy = true;
-    await walk('projects');
+    await walk(name);
     busy = false;
     ui.inRoom(true);
     ui.showCorner(true);
-    ui.showFridge(true);
-  }
+    ui.shelves[name].show(true);
+  };
 
-  let door = null; // the freezer that is open
-  ui.onDoor = async (i) => {
-    if (busy || door === i) return;
+  let opened = null; // which one is open
+  ui.onOpen = async (i) => {
+    if (busy || opened === i) return;
+    const name = game.scene;
     busy = true;
-    door = i;
+    opened = i;
     ui.showCorner(false);
-    ui.approach(i);
+    ui.shelves[name].approach(i);
     await game.browse(i);
     busy = false;
     ui.showCorner(true);
-    ui.showProject(PROJECTS[i]);
-    ui.check('projects');
+    ui.shelves[name].tell(i);
+    ui.check(name);
   };
-  // the freezers themselves can be clicked too
+  // the things themselves can be clicked too
   const canvas = document.getElementById('scene');
   canvas.addEventListener('click', (e) => {
-    const i = game.freezerAt(e.clientX, e.clientY);
-    if (i !== null) ui.onDoor(i);
+    const i = game.itemAt(e.clientX, e.clientY);
+    if (i !== null) ui.onOpen(i);
   });
   canvas.addEventListener('pointermove', (e) => {
-    const i = busy ? null : game.freezerAt(e.clientX, e.clientY);
-    canvas.style.cursor = i !== null && i !== door ? 'pointer' : '';
+    const i = busy ? null : game.itemAt(e.clientX, e.clientY);
+    canvas.style.cursor = i !== null && i !== opened ? 'pointer' : '';
   });
 
-  // Close the freezer and come back to the curtain; the walk out starts from there.
+  // Close it and come back to the way in; the walk out starts from there.
   async function stepBack() {
-    if (door === null) return;
-    door = null;
+    if (opened === null) return;
+    opened = null;
     ui.showCorner(false);
-    ui.showFridge(false);
+    ui.shelves[game.scene].show(false);
     ui.showSkip(!calm.matches);
     await game.browse(null);
     ui.showSkip(false);
@@ -161,13 +163,13 @@ async function start() {
     game.setTalking(false);
     ui.hideTalk();
     ui.showLift(false);
-    ui.showFridge(false);
+    for (const shelf of Object.values(ui.shelves)) shelf.show(false);
     ui.atDesk(false);
     ui.inRoom(false);
     ui.showCorner(false);
   }
 
-  const VISITS = { whoami: whoAmI, experience, projects };
+  const VISITS = { whoami: whoAmI, experience, projects: browse('projects'), education: browse('education') };
   ui.onPick = async (item) => {
     if (busy) return;
     if (!item.ready) return ui.note(`"${item.label}" isn't on the shelf yet. Check back soon!`);
@@ -192,7 +194,7 @@ async function start() {
   ui.onExit = async () => {
     if (busy) return;
     busy = true;
-    const outside = { whoami: 'byCooler', experience: 'byStaff', projects: 'byFreezer' }[game.scene];
+    const outside = { whoami: 'byCooler', experience: 'byStaff', projects: 'byFreezer', education: 'byLibrary' }[game.scene];
     await descend();
     await stepBack();
     tidy();

@@ -11,7 +11,7 @@ import { FREEZER_X } from './world/freezer.js';
  *   walks  paths on foot, with start and finish times
  *   hands  things her right hand reaches for
  *   cam    [time, x, y, z, lookX, lookY, lookZ], plus 'cut' to jump to a new shot
- *   secret, staff, landing, entrance, curtain   how far each door is open, 0 to 1
+ *   secret, staff, landing, entrance, curtain, shelf   how far each door is open, 0 to 1
  *   see    which parts of the world are drawn
  */
 const path = (...pts) => new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
@@ -32,7 +32,11 @@ const DRINKS = [0.45, -4.6]; // in the store, just outside the pink cooler door
 const CHILL = [FREEZER_X, -5.7]; // in front of the freezer curtain
 export const COLD = [FREEZER_X - 0.42, -8.75]; // inside, looking down the aisle
 const FROZEN = [6.95, -4.6]; // in the store, just outside the freezer
+const NICHE = [8.2, 0]; // facing the wall of cereal, aisle 7½
+export const NOOK = [11, 0.02]; // in the library, between the two books
+const SHELF = [8.05, 0.8]; // in the store, just outside the library
 
+const EAST = Math.PI / 2; // facing the right-hand wall
 const AWAY = Math.PI; // facing the back of the store
 const FACE = {
   cooler: heading(COOLER, [1.42, -5.93]),
@@ -41,6 +45,7 @@ const FACE = {
   aisle: 0.55,
   drinks: 0.3,
   frozen: 0.3,
+  shelf: Math.PI + 0.35,
 };
 
 function walk(from, to, a0, a1, ...pts) {
@@ -51,10 +56,10 @@ function walk(from, to, a0, a1, ...pts) {
     uIn: Math.min(0.35, 1.2 / length),
     uOut: 1 - Math.min(0.35, 1.2 / length),
     at: (t) => pace(clamp01((t - from) / (to - from))),
-    // the moment she first gets to a given depth in the building
-    reaches(z) {
-      const side = Math.sign(z - pts[0][1]);
-      for (let t = from; t < to; t += 0.02) if ((curve.getPointAt(this.at(t)).z - z) * side >= 0) return t;
+    // the moment she first gets to a given depth in the building (or, along x, distance from its middle)
+    reaches(goal, axis = 'z') {
+      const side = Math.sign(goal - pts[0][axis === 'z' ? 1 : 0]);
+      for (let t = from; t < to; t += 0.02) if ((curve.getPointAt(this.at(t))[axis] - goal) * side >= 0) return t;
       return to;
     },
   };
@@ -69,6 +74,9 @@ const fromList = (t) => 1 - smooth(0, 0.5, t); // folding the list away
 const CAM_FRONT = [0.1, 1.85, 4.5, 0.05, 1.28, -3];
 const CAM_AISLE = [-4.3, 1.72, -1.7, -5.05, 1.2, -5.3];
 const CAM_DRINKS = [1.0, 1.72, -1.3, 1.45, 1.2, -5.3];
+const CAM_NICHE = [6.85, 1.68, -1.9, 8.8, 1.28, 0.2];
+export const CAM_NOOK = [9.5, 1.74, 0.3, 12.8, 1.3, -0.02];
+const CAM_SHELF = [7.6, 1.72, -2.5, 7.15, 1.2, 1.5];
 const CAM_FROZEN = [7.5, 1.72, -1.3, 7.95, 1.2, -5.3];
 export const CAM_COLD = [FREEZER_X + 0.1, 1.68, -7.15, FREEZER_X + 0.1, 1.42, -12.2];
 const CAM_CAB = [-7.5, 1.55, -10.5, LIFT_X, 1.55, -13];
@@ -233,6 +241,88 @@ legs.freezerToStaff = leaveFreezer(STAFF, 9, FACE.staff, [[6.6, -4.7], [4.6, -4.
   follow(w, 8.1, -4.9, 1.66, -3.0),
 ]);
 
+// ---- to and from aisle 7½, a gap in the right-hand wall
+const shop = () => ({ store: true });
+// round the end of the last shelf and up to the boxes, arriving at `end`
+const toBoxes = (w, end = w.to) => [follow(w, end - 2.3, 5.0, 1.7, -2.9), follow(w, end - 1.2, 6.3, 1.7, -3.5), [end, ...CAM_NICHE]];
+const ROUND = [[5.0, -4.2], [7.2, -3.6], [7.75, -1.7]];
+const toNiche = (from, a0, seconds, pts, cam) => {
+  const w = walk(0, seconds, a0, EAST, from, ...pts, NICHE);
+  return { length: seconds, walks: [w], read: fromList, see: shop, cam: [...cam(w), ...toBoxes(w)] };
+};
+legs.frontToNiche = toNiche(FRONT, AWAY, 6.4, [[0, -1.8], [1.5, -3.9], ...ROUND], (w) => [[0, ...CAM_FRONT], [1.4, -0.15, 1.75, 1.3, 1.2, 1.3, -4.5], follow(w, 2.8, 2.2, 1.7, -2.2)]);
+legs.drinksToNiche = toNiche(DRINKS, FACE.drinks, 5.7, [[2.2, -4.75], ...ROUND], (w) => [[0, ...CAM_DRINKS], follow(w, 1.9, 2.4, 1.7, -2.2)]);
+legs.aisleToNiche = toNiche(AISLE, FACE.aisle, 8.3, [[-4.2, -4.4], [0, -4.5], ...ROUND], (w) => [[0, ...CAM_AISLE], follow(w, 2, -3.2, 1.7, -2.2), follow(w, 3.6, 0.2, 1.7, -2.0), follow(w, 4.8, 2.6, 1.7, -2.3)]);
+legs.frozenToNiche = {
+  ...toNiche(FROZEN, FACE.frozen, 2.8, [[7.2, -3.7], [7.75, -1.7]], () => []),
+  see: (t) => ({ store: true, freezer: t < 0.6 }),
+  get cam() {
+    const [w] = this.walks;
+    return [[0, ...CAM_FROZEN], [0.6, 5.3, 1.7, -3.1, 7.1, 1.2, -4.0, 'cut'], follow(w, 1.6, 6.3, 1.7, -3.5), [2.8, ...CAM_NICHE]];
+  },
+};
+legs.freezerToNiche = leaveFreezer(NICHE, 5.3, EAST, [[7.75, -4.7], [7.35, -3.6], [7.75, -1.7]], (w) => [[w.reaches(-5.0), 5.2, 1.7, -3.1, 7.3, 1.2, -4.3, 'cut'], ...toBoxes(w).slice(1)]);
+legs.shelfToNiche = { length: 1.2, walks: [walk(0, 1.2, FACE.shelf, EAST, SHELF, [7.75, 0.35], NICHE)], read: fromList, see: shop, cam: [[0, ...CAM_SHELF], [1.2, ...CAM_NICHE]] };
+
+// where to go once back in the shop, starting from beside the boxes
+const FROM_BOXES = {
+  cooler: [COOLER, 5.0, FACE.cooler, [[7.4, -2.7], [6.7, -4.0], [4.8, -4.4], [2.4, -4.4]], (w, t) => [follow(w, t + 1.6, 3.6, 1.7, -2.5), follow(w, t + 2.7, 1.9, 1.68, -2.2)]],
+  staff: [STAFF, 8.0, FACE.staff, [[7.4, -2.7], [6.7, -4.0], [4.8, -4.4], [0, -4.5], [-5.2, -4.7], [-7.7, -5.3]], (w, t) => [follow(w, t + 1.6, 3.4, 1.7, -2.4), follow(w, t + 3.1, 0.4, 1.7, -2.0), follow(w, t + 4.4, -2.6, 1.68, -2.4), follow(w, t + 5.6, -4.9, 1.66, -3.0)]],
+  freezer: [CHILL, 3.6, AWAY, [[7.5, -2.7], [7.7, -4.5]], null],
+};
+// two shots: from the next aisle over as she rounds the shelf, or from behind on the way to the freezer
+const roundTheShelf = (w, rest) => {
+  const t = w.reaches(-1.3);
+  if (!rest) return [[t, 6.95, 1.72, 0.7, 7.6, 1.2, -3.0, 'cut'], [w.to, 7.45, 1.68, -2.7, FREEZER_X, 1.3, -6.5]];
+  return [[t, 4.9, 1.7, -3.6, 7.45, 1.2, -2.2, 'cut'], ...rest(w, t)];
+};
+for (const [name, [to, seconds, a1, pts, rest]] of Object.entries(FROM_BOXES)) {
+  const w = walk(0, seconds, FACE.shelf, a1, SHELF, [7.75, -0.4], ...pts, to);
+  legs[`shelfTo_${name}`] = {
+    length: seconds, walks: [w], read: fromList,
+    see: name === 'freezer' ? (t) => ({ store: true, freezer: t > w.reaches(-1.3) - 0.05 }) : shop,
+    cam: [[0, ...CAM_SHELF], ...roundTheShelf(w, rest)],
+  };
+}
+
+// she presses one box and the rest get out of the way
+legs.openShelf = {
+  length: 5.2,
+  walks: [walk(1.75, 4.2, EAST, EAST, NICHE, [9.2, 0], NOOK)],
+  hands: [{ on: 'shelf', from: -0.3, held: 0.2, let: 0.45, to: 1.0, press: true }],
+  shelf: (t) => clamp01((t - 0.35) / 1.7) * (1 - smooth(4.3, 5.1, t)),
+  mood: (t) => smooth(1.2, 3.6, t),
+  see: (t) => ({ store: t < 4.2, library: true }),
+  cam: [
+    [0.2, ...CAM_NICHE],
+    [1.7, 6.95, 1.66, -0.95, 9.6, 1.32, 0.05],
+    [2.9, 7.7, 1.66, -0.06, 11.4, 1.34, 0.05],
+    [4.0, 9.1, 1.68, 0.1, 12.6, 1.3, 0.1],
+    [5.2, ...CAM_NOOK],
+  ],
+};
+function leaveLibrary(to, seconds, a1, pts, cam, extra = {}) {
+  const w = walk(0.1, seconds, EAST, a1, NOOK, [10.2, 0.05], [9.2, 0], [8.3, -0.05], ...pts, to);
+  const cut = w.reaches(9.5, 'x');
+  const out = w.reaches(9.0, 'x');
+  return {
+    length: seconds,
+    walks: [w],
+    shelf: (t) => clamp01((t - out + 1.5) / 1.4) * (1 - smooth(out + 0.8, out + 1.9, t)),
+    mood: (t) => (t < cut ? 1 : 0),
+    see: (t) => ({ store: true, library: t < out + 2 }),
+    cam: [
+      [0, 12.0, 1.72, 0.75, 9.6, 1.3, -0.05, 'cut'],
+      [cut - 0.02, 11.7, 1.72, 0.65, 9.0, 1.3, 0],
+      ...cam(w, cut),
+    ],
+    ...extra,
+  };
+}
+for (const [name, [to, seconds, a1, pts, rest]] of Object.entries(FROM_BOXES))
+  legs[`libraryTo_${name}`] = leaveLibrary(to, seconds + 1.9, a1, [[7.75, -1.0], ...pts], (w, cut) => [[cut, 7.1, 1.7, -2.5, 8.8, 1.28, 0.1, 'cut'], ...roundTheShelf(w, rest)], name === 'freezer' ? { see: (t) => ({ store: true, library: t < 3.2, freezer: t >= 3.2 }) } : {});
+legs.libraryToShelf = leaveLibrary(SHELF, 3.4, FACE.shelf, [[7.8, 0.35]], (w, cut) => [[cut, ...CAM_SHELF, 'cut']], { length: 4.2, read: (t) => smooth(3.3, 4.1, t) });
+
 // ---- through the pink cooler door and down the passage to Suguna
 legs.meetSuguna = {
   length: 6.2,
@@ -312,6 +402,7 @@ legs.deskToStaff = leaveRoom(STAFF, 8.2, FACE.staff, [[1.0, -5.1], [-1.5, -5.0],
 legs.deskToFreezer = leaveRoom(CHILL, 7.9, AWAY, [[1.9, -5.0], [3.2, -4.7], [5.2, -4.6], [7.2, -4.75]], (w) => toCurtain(w, 5.3, 6.4, 7.3), {
   see: (t, cut) => (t < cut ? { secret: true } : { store: true, secret: t < 5, freezer: t >= 5 }),
 });
+legs.deskToNiche = leaveRoom(NICHE, 9.6, EAST, [[1.9, -5.0], [3.2, -4.6], ...ROUND], (w) => [follow(w, 5.6, 1.4, 1.7, -2.0), ...toBoxes(w)]);
 legs.deskToDrinks = leaveRoom(DRINKS, 4.4, FACE.drinks, [], () => [[5.2, ...CAM_DRINKS]], {
   length: 5.2,
   read: (t) => smooth(4.3, 5.1, t),
@@ -349,6 +440,7 @@ legs.liftToCooler = leaveLift(COOLER, 7.4, FACE.cooler, [[-6.6, -5.0], [-4.2, -4
 legs.liftToFreezer = leaveLift(CHILL, 10.2, AWAY, [[-6.6, -5.0], [-4.2, -4.6], [0, -4.5], [5.2, -4.6], [7.2, -4.75]], (w) => [follow(w, 4.4, -4.3, 1.7, -2.3), follow(w, 5.4, -2.4, 1.68, -2.3), ...toCurtain(w, 6.6, 7.7, 8.7, 9.6)], {
   see: (t, cut) => (t < cut ? { lift: true } : { store: true, lift: t < 5, freezer: t >= 5 }),
 });
+legs.liftToNiche = leaveLift(NICHE, 11.8, EAST, [[-6.6, -5.0], [-4.2, -4.6], [0, -4.5], ...ROUND], (w) => [follow(w, 4.4, -4.3, 1.7, -2.3), follow(w, 5.4, -2.4, 1.68, -2.3), follow(w, 7.0, 0.4, 1.7, -2.0), follow(w, 8.3, 2.8, 1.7, -2.3), ...toBoxes(w)]);
 legs.liftToAisle = leaveLift(AISLE, 4.6, FACE.aisle, [], () => [[5.4, ...CAM_AISLE]], {
   length: 5.4,
   read: (t) => smooth(4.5, 5.3, t),
@@ -394,6 +486,8 @@ export const ROUTES = {
     experience: journey('liftToCooler', 'meetSuguna'),
     projects: journey('freezerToCooler', 'meetSuguna'),
     byFreezer: journey('frozenToCooler', 'meetSuguna'),
+    education: journey('libraryTo_cooler', 'meetSuguna'),
+    byLibrary: journey('shelfTo_cooler', 'meetSuguna'),
   },
   experience: {
     enter: journey('frontToStaff', 'takeElevator'),
@@ -402,6 +496,8 @@ export const ROUTES = {
     whoami: journey('deskToStaff', 'takeElevator'),
     projects: journey('freezerToStaff', 'takeElevator'),
     byFreezer: journey('frozenToStaff', 'takeElevator'),
+    education: journey('libraryTo_staff', 'takeElevator'),
+    byLibrary: journey('shelfTo_staff', 'takeElevator'),
   },
   projects: {
     enter: journey('frontToFreezer', 'enterFreezer'),
@@ -410,9 +506,22 @@ export const ROUTES = {
     byFreezer: journey('frozenToFreezer', 'enterFreezer'),
     whoami: journey('deskToFreezer', 'enterFreezer'),
     experience: journey('liftToFreezer', 'enterFreezer'),
+    education: journey('libraryTo_freezer', 'enterFreezer'),
+    byLibrary: journey('shelfTo_freezer', 'enterFreezer'),
+  },
+  education: {
+    enter: journey('frontToNiche', 'openShelf'),
+    byCooler: journey('drinksToNiche', 'openShelf'),
+    byStaff: journey('aisleToNiche', 'openShelf'),
+    byFreezer: journey('frozenToNiche', 'openShelf'),
+    byLibrary: journey('shelfToNiche', 'openShelf'),
+    whoami: journey('deskToNiche', 'openShelf'),
+    experience: journey('liftToNiche', 'openShelf'),
+    projects: journey('freezerToNiche', 'openShelf'),
   },
   // back in the store, just outside each room
   byCooler: { whoami: journey('deskToDrinks') },
   byStaff: { experience: journey('liftToAisle') },
   byFreezer: { projects: journey('freezerToFrozen') },
+  byLibrary: { education: journey('libraryToShelf') },
 };

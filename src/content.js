@@ -4,7 +4,7 @@ export const LIST_ITEMS = [
   { id: 'whoami', label: 'Who am I', ready: true },
   { id: 'experience', label: 'Experience', ready: true },
   { id: 'projects', label: 'Projects I have built', ready: true },
-  { id: 'education', label: 'Education' },
+  { id: 'education', label: 'Education', ready: true },
   { id: 'contact', label: 'Contact' },
   { id: 'milk', label: 'Milk' },
   { id: 'eggs', label: 'Eggs' },
@@ -174,5 +174,42 @@ export const PROJECTS = [
       'The work is **published in IEEE Xplore**. A recording this short could one day make early screening quicker and easier.',
     ],
     links: [['Read the paper', 'https://ieeexplore.ieee.org/document/10170429']],
+  },
+];
+
+// One pop-up book per degree, in the order they happened. `popup` picks the paper world (see world/popups.js).
+export const EDUCATION = [
+  {
+    popup: 'signals',
+    color: '#ffb25e',
+    short: 'BNM Institute of Technology',
+    cover: ['CIRCUITS', '& SIGNALS'],
+    years: '2019 to 2023',
+    title: 'B.E. in Electronics and Communication',
+    place: 'BNM Institute of Technology, Bangalore',
+    dates: 'August 2019 to August 2023',
+    points: [
+      'Graduated with a GPA of **8.45 out of 10**.',
+      'Four years of **circuits, signals and systems**: how a message gets from here to there, starting with the wire.',
+      'This is where I first got interested in **machine learning** and curious about **networks**, and started exploring how the two things I love fit together.',
+      'Knowing what happens underneath the code paid off. My first job was building **network software** at Extreme Networks.',
+    ],
+  },
+  {
+    popup: 'davis',
+    color: '#7fb0ff',
+    short: 'University of California, Davis',
+    cover: ['COMPUTER', 'SCIENCE'],
+    years: '2025 to 2027',
+    title: 'M.S. in Computer Science',
+    place: 'University of California, Davis',
+    dates: 'September 2025 to March 2027',
+    points: [
+      'Current GPA: **3.9 out of 4.0**.',
+      'After two years in industry, I came back to study **machine learning, AI and LLMs**, plus what keeps them trustworthy: **AI security, formal verification and system design**.',
+      '**Networks:** I traced how **Starlink** sends local traffic on a detour abroad, and worked with a team on **flooding a software-defined network (SDN)** to see how it breaks.',
+      '**AI and ML:** I worked on a **geospatial risk system** that scores a location for floods, wildfires, earthquakes and storms, and on **LLMs for CWE**, which checks AI-written code for security holes.',
+      'All four are on ice in the freezer aisle, behind doors 1, 2, 5 and 6.',
+    ],
   },
 ];

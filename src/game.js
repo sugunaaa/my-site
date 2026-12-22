@@ -10,14 +10,15 @@ import { makeGloss } from './world/floor.js';
 import { buildSecret } from './world/secret.js';
 import { buildElevator, LIFT_X } from './world/elevator.js';
 import { buildFreezer } from './world/freezer.js';
-import { makeBrowse } from './browse.js';
+import { buildLibrary } from './world/library.js';
+import { makeBrowse, FREEZERS, LIBRARY } from './browse.js';
 import { ROUTES } from './journeys.js';
 import { loadPeople } from './world/people.js';
 import { makePlayer, makeCoder } from './world/cast.js';
 import { clamp01, keyframes, smooth, lerp } from './world/helpers.js';
 
 const turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
-const PARTS = { store: false, secret: false, lift: false, freezer: false, outdoors: false };
+const PARTS = { store: false, secret: false, lift: false, freezer: false, library: false, outdoors: false };
 
 export async function createGame(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -50,7 +51,13 @@ export async function createGame(canvas) {
   const secret = buildSecret(scene, makeCoder(people.coder, people.clips));
   const lift = buildElevator(scene);
   const freezer = buildFreezer(scene);
-  const browse = makeBrowse();
+  const library = buildLibrary(scene);
+  // places with things in them to open
+  const browsing = {
+    projects: { room: freezer, press: false, ...makeBrowse(FREEZERS) },
+    education: { room: library, press: true, ...makeBrowse(LIBRARY) },
+  };
+  const here = () => (arrived() ? browsing[current] : undefined);
   const gloss = makeGloss();
   scene.add(gloss);
   const player = makePlayer(people.player, people.clips);
@@ -149,10 +156,11 @@ export async function createGame(canvas) {
     };
   }
 
-  function aside(k) {
+  // `centre` slides a phone's picture left, to put an open book in the middle
+  function aside(k, centre = 0) {
     const [w, h] = [window.innerWidth, window.innerHeight];
     if (w > 900) camera.setViewOffset(w, h, k * 215, 0, w, h);
-    else camera.setViewOffset(w, h, 0, k * h * 0.23, w, h);
+    else camera.setViewOffset(w, h, centre * w * 0.13, k * h * 0.23, w, h);
   }
 
   // Place everything for the moment `t` of the current journey.
@@ -168,8 +176,11 @@ export async function createGame(canvas) {
     store.setSecretDoor(door('secret'));
     store.setStaffDoor(door('staff'));
     freezer.setCurtain(door('curtain'));
-    const shopping = current === 'projects' && arrived() ? browse.now() : null;
-    freezer.setDoors(shopping?.open ?? {});
+    library.setShelf(door('shelf'));
+    const shopping = here()?.now();
+    freezer.setDoors((current === 'projects' && shopping?.open) || {});
+    library.setOpen((current === 'education' && shopping?.open) || {});
+    if (seen.library) library.group.updateMatrixWorld();
     if (seen.freezer) freezer.group.updateMatrixWorld();
     store.group.updateMatrixWorld();
     lift.set({ at: cab.at, gate: cab.gate, call: ride.to });
@@ -192,13 +203,13 @@ export async function createGame(canvas) {
       ({ distance, walk, reach } = shopping);
     }
     const pressing = ride.length > 0;
-    const targets = { cooler: store.handle, staff: store.staffHandle, call: lift.lobby.call };
+    const targets = { cooler: store.handle, staff: store.staffHandle, call: lift.lobby.call, shelf: library.tap };
     player.set({
       distance, walk, time: clock,
       read: part.read?.(local) ?? 0,
       reach: pressing ? cab.press : reach,
-      press: pressing || !!hand?.press,
-      handle: pressing ? lift.press : shopping ? (reach > 0 ? freezer.handle(shopping.at) : null) : targets[hand?.on] ?? null,
+      press: pressing || (shopping ? here().press : !!hand?.press),
+      handle: pressing ? lift.press : shopping ? (reach > 0 ? here().room.handle(shopping.at) : null) : targets[hand?.on] ?? null,
     });
     mood(part.mood?.(local) ?? 0);
     const turnK = part.turn?.(local) ?? 0;
@@ -224,14 +235,15 @@ export async function createGame(canvas) {
       camera.lookAt(LIFT_X, lerp(1.55, 1.2, out), -16.7);
       // slide the picture aside to make room for the job details
       aside(out);
-    } else if (current === 'projects') {
+    } else if (browsing[current]) {
       if (shopping) {
         const c = shopping.cam;
         const drift = calm.matches ? 0 : 1;
         camera.position.set(c.x + Math.sin(clock * 0.5) * 0.02 * drift, c.y + Math.sin(clock * 0.7) * 0.012 * drift, c.z);
         camera.rotation.set(c.pitch, c.yaw, 0, 'YXZ');
       }
-      aside(smooth(journey.length - 1.6, journey.length, t));
+      const book = current === 'education' && shopping ? Math.max(0, ...Object.values(shopping.open)) : 0;
+      aside(smooth(journey.length - 1.6, journey.length, t), smooth(0, 0.4, book));
     } else if (camera.view?.enabled) camera.clearViewOffset();
   }
 
@@ -243,7 +255,7 @@ export async function createGame(canvas) {
     desk += Math.max(-step, Math.min(step, deskTarget - desk));
     talking += (talkTarget - talking) * Math.min(1, dt * 6);
     greet = current === 'whoami' && t > journey.length - 1.05 ? greet + dt : 0;
-    browse.step(dt);
+    browsing[current]?.step(dt);
     if (ride.length && ride.t < ride.length) {
       ride.t = Math.min(ride.length, ride.t + dt);
       if (ride.t >= ride.length) {
@@ -288,6 +300,10 @@ export async function createGame(canvas) {
     store.hideChill(seen.freezer);
     freezer.sway(clock, calm.matches);
     if (seen.freezer) freezer.update(clock, calm.matches);
+    library.group.visible = seen.library;
+    library.showShelf(seen.store || seen.library);
+    store.hideDusk(seen.library);
+    if (seen.library) library.update(clock, calm.matches);
     composer.render(dt);
   }
 
@@ -317,6 +333,14 @@ export async function createGame(canvas) {
   freezer.group.traverse((n) => (n.frustumCulled = false));
   for (const at of [3, 6, 14]) warm('projects', 'enter', at);
   freezer.group.traverse((n) => (n.frustumCulled = !n.isInstancedMesh));
+  library.group.traverse((n) => (n.frustumCulled = false));
+  for (const at of [9, 14]) warm('education', 'enter', at);
+  browsing.education.reset(0);
+  frame(0);
+  browsing.education.reset(1);
+  frame(0);
+  browsing.education.reset();
+  library.group.traverse((n) => (n.frustumCulled = !n.isInstancedMesh));
   warm('title', 'title', 0);
 
   const timer = new THREE.Timer();
@@ -341,13 +365,13 @@ export async function createGame(canvas) {
       playing = true;
       ride = parked(0);
       rideDone = null;
-      browse.reset();
+      browsing[name]?.reset();
       return new Promise((resolve) => (done = resolve));
     },
     skip() {
       if (playing) t = journey.length;
       if (ride.length) ride.t = ride.length;
-      browse.skip();
+      browsing[current]?.skip();
     },
     // take the elevator to a floor; resolves once the gate is open
     ride(floor) {
@@ -360,22 +384,22 @@ export async function createGame(canvas) {
       ride = { from, to: floor, t: 0, length: (from ? 0.9 : 0.55) + 1.5 + 0.75 * Math.abs(floor - from) + 1.1 };
       return new Promise((resolve) => (rideDone = resolve));
     },
-    // walk to a freezer and open it (null steps back to the doorway); resolves once it is open
+    // walk to a freezer or book and open it (null closes up and steps back); resolves once it is open
     browse(i) {
-      const finished = browse.go(i);
-      if (calm.matches) browse.skip();
+      const place = browsing[current];
+      const finished = place.go(i);
+      if (calm.matches) place.skip();
       return finished;
     },
-    // which freezer is at this point of the window?
-    freezerAt(x, y) {
-      if (current !== 'projects' || !arrived()) return null;
-      return freezer.pick((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2, camera);
+    // which freezer or book is at this point of the window?
+    itemAt(x, y) {
+      return here() === undefined ? null : here().room.pick((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2, camera);
     },
     raiseDesk: (on) => (deskTarget = on ? 1 : 0),
     setTalking: (on) => (talkTarget = on ? 1 : 0),
     // development helper: freeze any scene at any moment
     seek(name, from, at, floor = 0, door = null) {
-      browse.reset(door);
+      browsing[name]?.reset(door);
       ride = parked(floor);
       journey = ROUTES[name][from];
       current = name;
