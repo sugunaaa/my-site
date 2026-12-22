@@ -5,7 +5,7 @@ import '@fontsource/reenie-beanie/latin-400.css';
 import './styles.css';
 import { createGame } from './game.js';
 import { createUI } from './ui.js';
-import { WHO_AM_I } from './content.js';
+import { WHO_AM_I, PROJECTS } from './content.js';
 
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 const fade = document.getElementById('fade');
@@ -110,18 +110,64 @@ async function start() {
     ui.check('experience');
   };
 
+  async function projects() {
+    if (game.scene === 'projects') return;
+    busy = true;
+    await walk('projects');
+    busy = false;
+    ui.inRoom(true);
+    ui.showCorner(true);
+    ui.showFridge(true);
+  }
+
+  let door = null; // the freezer that is open
+  ui.onDoor = async (i) => {
+    if (busy || door === i) return;
+    busy = true;
+    door = i;
+    ui.showCorner(false);
+    ui.approach(i);
+    await game.browse(i);
+    busy = false;
+    ui.showCorner(true);
+    ui.showProject(PROJECTS[i]);
+    ui.check('projects');
+  };
+  // the freezers themselves can be clicked too
+  const canvas = document.getElementById('scene');
+  canvas.addEventListener('click', (e) => {
+    const i = game.freezerAt(e.clientX, e.clientY);
+    if (i !== null) ui.onDoor(i);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    const i = busy ? null : game.freezerAt(e.clientX, e.clientY);
+    canvas.style.cursor = i !== null && i !== door ? 'pointer' : '';
+  });
+
+  // Close the freezer and come back to the curtain; the walk out starts from there.
+  async function stepBack() {
+    if (door === null) return;
+    door = null;
+    ui.showCorner(false);
+    ui.showFridge(false);
+    ui.showSkip(!calm.matches);
+    await game.browse(null);
+    ui.showSkip(false);
+  }
+
   // put away whatever the last place left on screen
   function tidy() {
     conversation++; // drops any line still being spoken
     game.setTalking(false);
     ui.hideTalk();
     ui.showLift(false);
+    ui.showFridge(false);
     ui.atDesk(false);
     ui.inRoom(false);
     ui.showCorner(false);
   }
 
-  const VISITS = { whoami: whoAmI, experience };
+  const VISITS = { whoami: whoAmI, experience, projects };
   ui.onPick = async (item) => {
     if (busy) return;
     if (!item.ready) return ui.note(`"${item.label}" isn't on the shelf yet. Check back soon!`);
@@ -129,6 +175,7 @@ async function start() {
     if (game.scene !== item.id) {
       busy = true;
       await descend();
+      await stepBack();
       tidy();
     }
     VISITS[item.id]();
@@ -145,8 +192,9 @@ async function start() {
   ui.onExit = async () => {
     if (busy) return;
     busy = true;
-    const outside = game.scene === 'whoami' ? 'byCooler' : 'byStaff';
+    const outside = { whoami: 'byCooler', experience: 'byStaff', projects: 'byFreezer' }[game.scene];
     await descend();
+    await stepBack();
     tidy();
     await walk(outside);
     busy = false;

@@ -9,13 +9,15 @@ import { buildSupermarket } from './world/supermarket.js';
 import { makeGloss } from './world/floor.js';
 import { buildSecret } from './world/secret.js';
 import { buildElevator, LIFT_X } from './world/elevator.js';
+import { buildFreezer } from './world/freezer.js';
+import { makeBrowse } from './browse.js';
 import { ROUTES } from './journeys.js';
 import { loadPeople } from './world/people.js';
 import { makePlayer, makeCoder } from './world/cast.js';
 import { clamp01, keyframes, smooth, lerp } from './world/helpers.js';
 
 const turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
-const PARTS = { store: false, secret: false, lift: false, outdoors: false };
+const PARTS = { store: false, secret: false, lift: false, freezer: false, outdoors: false };
 
 export async function createGame(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -47,6 +49,8 @@ export async function createGame(canvas) {
   const people = await loadPeople();
   const secret = buildSecret(scene, makeCoder(people.coder, people.clips));
   const lift = buildElevator(scene);
+  const freezer = buildFreezer(scene);
+  const browse = makeBrowse();
   const gloss = makeGloss();
   scene.add(gloss);
   const player = makePlayer(people.player, people.clips);
@@ -145,6 +149,12 @@ export async function createGame(canvas) {
     };
   }
 
+  function aside(k) {
+    const [w, h] = [window.innerWidth, window.innerHeight];
+    if (w > 900) camera.setViewOffset(w, h, k * 215, 0, w, h);
+    else camera.setViewOffset(w, h, 0, k * h * 0.23, w, h);
+  }
+
   // Place everything for the moment `t` of the current journey.
   function pose() {
     const cab = rideNow();
@@ -157,13 +167,17 @@ export async function createGame(canvas) {
     store.setEntrance(door('entrance'));
     store.setSecretDoor(door('secret'));
     store.setStaffDoor(door('staff'));
+    freezer.setCurtain(door('curtain'));
+    const shopping = current === 'projects' && arrived() ? browse.now() : null;
+    freezer.setDoors(shopping?.open ?? {});
+    if (seen.freezer) freezer.group.updateMatrixWorld();
     store.group.updateMatrixWorld();
     lift.set({ at: cab.at, gate: cab.gate, call: ride.to });
     lift.lobby.set({ doors: door('landing'), ...part.lobby?.(local), level: seen.store ? smooth(0.1, 1, door('staff')) : 1 });
     lift.group.updateMatrixWorld();
 
     const path = part.walks.findLast((w) => local >= w.from) ?? part.walks[0];
-    const distance = place(path, path.at(local));
+    let distance = place(path, path.at(local));
     let walk = 0;
     for (const w of part.walks) walk += smooth(w.from, w.from + 0.35, local) - smooth(w.to - 0.4, w.to, local);
     let hand = null;
@@ -172,6 +186,11 @@ export async function createGame(canvas) {
       const k = smooth(h.from, h.held, t - p.start) - smooth(h.let, h.to, t - p.start);
       if (k > 0) [hand, reach] = [h, k];
     }
+    if (shopping) {
+      player.root.position.copy(shopping.position);
+      player.root.rotation.y = shopping.angle;
+      ({ distance, walk, reach } = shopping);
+    }
     const pressing = ride.length > 0;
     const targets = { cooler: store.handle, staff: store.staffHandle, call: lift.lobby.call };
     player.set({
@@ -179,7 +198,7 @@ export async function createGame(canvas) {
       read: part.read?.(local) ?? 0,
       reach: pressing ? cab.press : reach,
       press: pressing || !!hand?.press,
-      handle: pressing ? lift.press : targets[hand?.on] ?? null,
+      handle: pressing ? lift.press : shopping ? (reach > 0 ? freezer.handle(shopping.at) : null) : targets[hand?.on] ?? null,
     });
     mood(part.mood?.(local) ?? 0);
     const turnK = part.turn?.(local) ?? 0;
@@ -204,9 +223,15 @@ export async function createGame(canvas) {
       camera.position.set(LIFT_X + Math.sin(clock * 31) * shake + Math.sin(clock * 0.5) * 0.02, lerp(1.55, 1.6, out) + Math.sin(clock * 43) * shake, lerp(-10.5, -12.8, out) + narrow * 0.4 * out);
       camera.lookAt(LIFT_X, lerp(1.55, 1.2, out), -16.7);
       // slide the picture aside to make room for the job details
-      const [w, h] = [window.innerWidth, window.innerHeight];
-      if (w > 900) camera.setViewOffset(w, h, out * 215, 0, w, h);
-      else camera.setViewOffset(w, h, 0, out * h * 0.23, w, h);
+      aside(out);
+    } else if (current === 'projects') {
+      if (shopping) {
+        const c = shopping.cam;
+        const drift = calm.matches ? 0 : 1;
+        camera.position.set(c.x + Math.sin(clock * 0.5) * 0.02 * drift, c.y + Math.sin(clock * 0.7) * 0.012 * drift, c.z);
+        camera.rotation.set(c.pitch, c.yaw, 0, 'YXZ');
+      }
+      aside(smooth(journey.length - 1.6, journey.length, t));
     } else if (camera.view?.enabled) camera.clearViewOffset();
   }
 
@@ -218,6 +243,7 @@ export async function createGame(canvas) {
     desk += Math.max(-step, Math.min(step, deskTarget - desk));
     talking += (talkTarget - talking) * Math.min(1, dt * 6);
     greet = current === 'whoami' && t > journey.length - 1.05 ? greet + dt : 0;
+    browse.step(dt);
     if (ride.length && ride.t < ride.length) {
       ride.t = Math.min(ride.length, ride.t + dt);
       if (ride.t >= ride.length) {
@@ -256,6 +282,12 @@ export async function createGame(canvas) {
     store.group.visible = seen.store;
     store.setOutdoorLights(seen.outdoors);
     secret.group.visible = seen.secret;
+    freezer.group.visible = seen.freezer;
+    freezer.showAll(!!part.curtain);
+    freezer.showCurtain(seen.store || seen.freezer);
+    store.hideChill(seen.freezer);
+    freezer.sway(clock, calm.matches);
+    if (seen.freezer) freezer.update(clock, calm.matches);
     composer.render(dt);
   }
 
@@ -281,6 +313,10 @@ export async function createGame(canvas) {
   for (const at of [1, 3.8, 9]) warm('whoami', 'enter', at);
   for (const at of [5.5, 7, 11]) warm('experience', 'enter', at);
   for (const floor of [0, 1, 2, 3]) warm('experience', 'enter', 14, floor);
+  // everything in the freezer comes into view at once, so load all of it here
+  freezer.group.traverse((n) => (n.frustumCulled = false));
+  for (const at of [3, 6, 14]) warm('projects', 'enter', at);
+  freezer.group.traverse((n) => (n.frustumCulled = !n.isInstancedMesh));
   warm('title', 'title', 0);
 
   const timer = new THREE.Timer();
@@ -305,11 +341,13 @@ export async function createGame(canvas) {
       playing = true;
       ride = parked(0);
       rideDone = null;
+      browse.reset();
       return new Promise((resolve) => (done = resolve));
     },
     skip() {
       if (playing) t = journey.length;
       if (ride.length) ride.t = ride.length;
+      browse.skip();
     },
     // take the elevator to a floor; resolves once the gate is open
     ride(floor) {
@@ -322,10 +360,22 @@ export async function createGame(canvas) {
       ride = { from, to: floor, t: 0, length: (from ? 0.9 : 0.55) + 1.5 + 0.75 * Math.abs(floor - from) + 1.1 };
       return new Promise((resolve) => (rideDone = resolve));
     },
+    // walk to a freezer and open it (null steps back to the doorway); resolves once it is open
+    browse(i) {
+      const finished = browse.go(i);
+      if (calm.matches) browse.skip();
+      return finished;
+    },
+    // which freezer is at this point of the window?
+    freezerAt(x, y) {
+      if (current !== 'projects' || !arrived()) return null;
+      return freezer.pick((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2, camera);
+    },
     raiseDesk: (on) => (deskTarget = on ? 1 : 0),
     setTalking: (on) => (talkTarget = on ? 1 : 0),
     // development helper: freeze any scene at any moment
-    seek(name, from, at, floor = 0) {
+    seek(name, from, at, floor = 0, door = null) {
+      browse.reset(door);
       ride = parked(floor);
       journey = ROUTES[name][from];
       current = name;

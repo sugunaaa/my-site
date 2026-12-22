@@ -128,8 +128,31 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .riding .floor { cursor: default; }
 .riding .floor:not([aria-current]) { opacity: .5; }
 
+/* ---- freezer panel: a list of names, shrinking to a row of numbers once a door is open */
+.doors { flex: none; padding: 12px 10px; display: grid; gap: 2px; }
+.doors h2 { padding: 2px 6px 6px; font-size: 15px; }
+.door { display: flex; align-items: center; gap: 12px; padding: 5px 6px; border: 0; background: none; font-size: 15px; font-weight: 600; text-align: left; }
+.door-num { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--tint); border-radius: 50%; transition: background .2s, color .2s; }
+.door:hover .door-num { background: color-mix(in srgb, var(--tint) 28%, transparent); }
+.door[aria-current] .door-num { background: var(--tint); color: #10161a; }
+.open .doors { grid-template-columns: repeat(7, 1fr); }
+.open .doors h2, .open .door-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.open .door { justify-content: center; padding: 5px 0; }
+.walking .door { cursor: default; }
+.walking .door:not([aria-current]) { opacity: .5; }
+.project .place, .project li::marker { color: color-mix(in srgb, var(--tint) 72%, #fff); }
+.project .tools { margin-top: 14px; font-size: 14px; }
+.project .tools span { font-weight: 800; }
+.project .links { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 10px; }
+.link { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 2px; background: var(--tint); color: #10161a; font-weight: 800; text-decoration: none; }
+.link:hover { background: color-mix(in srgb, var(--tint) 80%, #fff); }
+.link svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.5; }
+
 @media (max-width: 900px) {
   .lift { left: 12px; right: 12px; top: auto; width: auto; gap: 8px; }
+  .doors { grid-template-columns: 1fr 1fr; }
+  .doors h2 { grid-column: 1 / -1; }
+  .door { gap: 9px; font-size: 14px; }
   .job { max-height: 40vh; padding: 14px 16px; }
   .job h2 { font-size: 19px; }
   .job ul { margin-top: 10px; line-height: 1.45; }

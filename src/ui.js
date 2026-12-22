@@ -1,4 +1,4 @@
-import { LIST_ITEMS, JOBS } from './content.js';
+import { LIST_ITEMS, JOBS, PROJECTS } from './content.js';
 
 const el = (tag, cls, html) => {
   const n = document.createElement(tag);
@@ -6,6 +6,8 @@ const el = (tag, cls, html) => {
   if (html != null) n.innerHTML = html;
   return n;
 };
+const bold = (s) => s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+const bullets = (points) => `<ul>${points.map((p) => `<li>${bold(p)}</li>`).join('')}</ul>`;
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 export function createUI(root) {
@@ -69,6 +71,25 @@ export function createUI(root) {
   const lightFloor = (floor) => floorBtns.forEach(([n, b]) => (n === floor ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
   lift.append(job, floors);
 
+  // ---- freezer: project details, and a button for each door
+  const fridge = el('div', 'lift fridge');
+  fridge.hidden = true;
+  const project = el('section', 'job project');
+  project.tabIndex = -1;
+  project.hidden = true;
+  const doors = el('div', 'doors', '<h2 id="doors-title">Open a freezer</h2>');
+  doors.setAttribute('role', 'group');
+  doors.setAttribute('aria-labelledby', 'doors-title');
+  const doorBtns = PROJECTS.map((p, i) => {
+    const b = el('button', 'door', `<span class="door-num">${i + 1}</span><span class="door-name">${p.short}</span>`);
+    b.style.setProperty('--tint', p.color);
+    b.title = p.short;
+    b.addEventListener('click', () => api.onDoor?.(i));
+    doors.append(b);
+    return b;
+  });
+  fridge.append(project, doors);
+
   // ---- corner buttons
   const openBtn = el('button', 'btn open-list', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>Shopping List`);
   openBtn.hidden = true;
@@ -90,7 +111,7 @@ export function createUI(root) {
   const skipBtn = el('button', 'btn skip', 'Skip walk');
   skipBtn.hidden = true;
 
-  root.append(title, talk, lift, deskBtn, exitBtn, openBtn, skipBtn, listWrap, live);
+  root.append(title, talk, lift, fridge, deskBtn, exitBtn, openBtn, skipBtn, listWrap, live);
 
   let typing = null;
   const finishTyping = () => typing?.finish();
@@ -102,6 +123,7 @@ export function createUI(root) {
     onExit: null,
     onDesk: null,
     onFloor: null,
+    onDoor: null,
     // the way out only shows inside a room
     inRoom: (on) => (inRoom = on),
     // the desk control only shows in Suguna's room
@@ -123,10 +145,31 @@ export function createUI(root) {
     },
     showJob(j) {
       floors.classList.remove('riding');
-      job.innerHTML = `<h2>${j.role}</h2><p class="place">${j.place}</p><p class="dates">${j.dates}</p><ul>${j.points.map((p) => `<li>${p.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')}</li>`).join('')}</ul>`;
+      job.innerHTML = `<h2>${j.role}</h2><p class="place">${j.place}</p><p class="dates">${j.dates}</p>${bullets(j.points)}`;
       job.hidden = false;
       job.scrollTop = 0;
       if (listWrap.hidden) job.focus({ preventScroll: true });
+    },
+    showFridge(on) {
+      fridge.hidden = !on;
+      fridge.classList.remove('open', 'walking');
+      project.hidden = true;
+      doorBtns.forEach((b) => b.removeAttribute('aria-current'));
+    },
+    // on her way to a door: light its number and clear the last project away
+    approach(i) {
+      project.hidden = true;
+      fridge.classList.add('open', 'walking');
+      doorBtns.forEach((b, n) => (n === i ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
+    },
+    showProject(p) {
+      fridge.classList.remove('walking');
+      project.style.setProperty('--tint', p.color);
+      const links = p.links.map(([text, url]) => `<a class="link" href="${url}" target="_blank" rel="noopener">${text}<span class="sr-only"> (opens in a new tab)</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h11v11M19 5L5 19"/></svg></a>`).join('');
+      project.innerHTML = `<h2>${p.title}</h2><p class="place">${p.hook}</p>${bullets(p.points)}<p class="tools"><span>Built with</span> ${p.tools}</p>${links && `<p class="links">${links}</p>`}`;
+      project.hidden = false;
+      project.scrollTop = 0;
+      if (listWrap.hidden) project.focus({ preventScroll: true });
     },
     // shows the front door; resolves when the visitor goes in
     enter: () =>

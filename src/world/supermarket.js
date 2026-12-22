@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mat, glow, mesh, box, rbox, cyl, canvasTex, textTex, rng, mergeStatic, Stock, LABEL_COUNT } from './helpers.js';
+import { FREEZER_X } from './freezer.js';
 
 export const DOOR_X = 1.95; // the cooler door that hides the passageway
 export const COOLER_Z = -6;
@@ -50,6 +51,12 @@ export function buildSupermarket(scene) {
   corner.rotation.x = -Math.PI / 2;
   corner.castShadow = false;
 
+  // and its twin on the right, in front of the freezer
+  const coldTiles = cornerTiles.clone();
+  const coldCorner = mesh(new THREE.PlaneGeometry(2.35, 0.9), new THREE.MeshStandardMaterial({ map: coldTiles, roughness: 0.4 }), 7.825, 0, -6.45, g);
+  coldCorner.rotation.x = -Math.PI / 2;
+  coldCorner.castShadow = false;
+
   const ceiling = box(HALF_W * 2, 0.1, 15, mat('#10151a', { roughness: 1 }), 0, H + 0.05, 0.6, g);
   ceiling.castShadow = false;
   for (const x of [-6.4, -4.3, 0, 4.3, 6.4])
@@ -74,7 +81,10 @@ export function buildSupermarket(scene) {
   wall(-HALF_W, staffL, 0, H);
   wall(staffL, staffR, staffH, H);
   wall(staffR, holeL, 0, H);
-  wall(holeR, HALF_W, 0, H);
+  const [coldL, coldR, coldH] = [FREEZER_X - 0.75, FREEZER_X + 0.75, 2.2];
+  wall(holeR, coldL, 0, H);
+  wall(coldL, coldR, coldH, H);
+  wall(coldR, HALF_W, 0, H);
   wall(holeL, holeR, 2.45, H);
 
   // ---- drinks coolers: every door holds one colour, repeated perfectly
@@ -174,6 +184,14 @@ export function buildSupermarket(scene) {
   // a lit elevator arrow, in case anyone who isn't staff is wondering
   rbox(1.0, 0.24, 0.07, 0.01, black, (staffL + staffR) / 2, 2.5, back + 0.1, g);
   lit('ELEVATOR \u2191', 0.94, 0.18, { w: 768, h: 147, size: 96, weight: 800, spacing: 6, color: '#ffb45e' }, (staffL + staffR) / 2, 2.5, back + 0.14);
+
+  // ---- the walk-in freezer: a strip curtain with cold light behind it, back right corner
+  for (const x of [coldL - 0.05, coldR + 0.05]) box(0.1, coldH + 0.1, 0.2, steel, x, (coldH + 0.1) / 2, back + 0.04, g);
+  box(coldR - coldL + 0.2, 0.1, 0.2, steel, FREEZER_X, coldH + 0.05, back + 0.04, g);
+  rbox(1.7, 0.42, 0.08, 0.01, black, FREEZER_X, 2.62, back + 0.1, g);
+  lit('FROZEN IDEAS', 1.6, 0.32, { w: 1024, h: 205, size: 112, weight: 800, spacing: 8, color: '#bfeaff' }, FREEZER_X, 2.62, back + 0.145);
+  // stands in for the cold room while it isn't being drawn
+  const chill = mesh(new THREE.PlaneGeometry(1.5, coldH), new THREE.MeshBasicMaterial({ color: '#4d6c79' }), FREEZER_X, coldH / 2, back - 0.02, g, false);
 
   // ---- shelving aisles
   const floaters = [];
@@ -327,6 +345,7 @@ export function buildSupermarket(scene) {
   mergeStatic(g, [secretDoor, staffDoor, ...slide, ...floaters]);
 
   return {
+    hideChill: (on) => (chill.visible = !on),
     group: g,
     handle,
     staffHandle,
