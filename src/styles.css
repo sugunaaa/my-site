@@ -47,6 +47,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .desk { position: fixed; right: 20px; top: max(20px, env(safe-area-inset-top)); }
 .desk svg path { transition: transform .3s; }
 .desk.up svg { transform: scaleY(-1); }
+.sound { position: fixed; left: 20px; top: max(20px, env(safe-area-inset-top)); display: grid; place-items: center; width: 44px; padding: 0; }
+.sound svg { width: 22px; height: 22px; }
+.sound[aria-pressed='true'] .cross, .sound[aria-pressed='false'] .waves { display: none; }
 .open-list, .exit, .desk { display: flex; align-items: center; gap: 9px; }
 .skip { font-size: 14px; min-height: 38px; }
 
@@ -205,8 +208,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .job ul { margin-top: 10px; line-height: 1.45; }
   .talk { width: calc(100vw - 24px); bottom: calc(var(--edge) + 58px); }
   .open-list, .desk { right: 12px; }
-  .exit { left: 12px; }
-  .btn { padding: 0 13px; }
+  .exit, .sound { left: 12px; }
+  .btn:not(.sound) { padding: 0 13px; }
   .card { padding: 14px 16px; }
   .line { font-size: 15px; line-height: 1.45; }
 }

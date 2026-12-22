@@ -238,7 +238,7 @@ export async function createGame(canvas) {
     const sway = playing ? 0 : 1;
     // step back on tall screens so the whole sign fits, then ease in while walking
     const narrow = clamp01((1.3 - camera.aspect) / 0.84);
-    const back = current === 'title' ? 1 : current === 'enter' ? 1 - smooth(0, 2.4, t) : 0;
+    const back = current === 'title' ? 1 : current === 'enter' ? 1 - smooth(0, 2.4, t) : current === 'leave' ? smooth(journey.length - 2.4, journey.length, t) : 0;
     camera.position.set(x + Math.sin(clock * 0.5) * 0.025 * sway, y + Math.sin(clock * 0.7) * 0.015 * sway, z + back * narrow * 6.5);
     // on phones, aim between Suguna and her dog so both fit
     const pan = current === 'whoami' ? narrow * 0.34 * smooth(journey.length - 1.7, journey.length, t) : 0;

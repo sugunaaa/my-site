@@ -1,4 +1,4 @@
-import { LIST_ITEMS, JOBS, PROJECTS, EDUCATION, CONTACT } from './content.js';
+import { STORE, LIST_ITEMS, JOBS, PROJECTS, EDUCATION, CONTACT } from './content.js';
 
 const el = (tag, cls, html) => {
   const n = document.createElement(tag);
@@ -12,7 +12,8 @@ const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 export function createUI(root) {
   // ---- title
-  const title = el('div', 'title', `<h1 class="sr-only">Supermarket, the portfolio of Suguna, software developer</h1><button class="btn enter">Enter the store</button>`);
+  const title = el('div', 'title', `<h1 class="sr-only">${STORE.replace('&', '&amp;')}, the portfolio of Suguna, software developer</h1><button class="btn enter">Enter the store</button>`);
+  title.hidden = true; // until the store has loaded
 
   // ---- shopping list
   const listWrap = el('div', 'list-wrap');
@@ -128,7 +129,7 @@ export function createUI(root) {
   const bill = el('div', 'lift bill-wrap');
   bill.hidden = true;
   const slip = el('section', 'bill', `
-    <h2>Supermarket</h2>
+    <h2>${STORE.replace('&', '&amp;')}</h2>
     <p class="cashier">Cashier: ${CONTACT.cashier}</p>
     <table><tbody>${CONTACT.lines.map(([n, what, how]) => `<tr><td>${n} × ${what}</td><td>${how}</td></tr>`).join('')}</tbody>
     <tfoot><tr><th scope="row">Total</th><td>${CONTACT.total}</td></tr></tfoot></table>
@@ -169,10 +170,14 @@ export function createUI(root) {
     exitBtn.hidden = !(on && inRoom);
     deskBtn.hidden = !(on && atDesk);
   };
+  // speaker, with waves when the music is on and a cross when it is off
+  const soundBtn = el('button', 'btn sound', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="waves" d="M15.5 9.2a4 4 0 010 5.6M18.3 6.8a7.6 7.6 0 010 10.4"/><path class="cross" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>`);
+  soundBtn.setAttribute('aria-label', 'Music');
+  soundBtn.hidden = true;
   const skipBtn = el('button', 'btn skip', 'Skip walk');
   skipBtn.hidden = true;
 
-  root.append(title, talk, lift, ...Object.values(shelves).map((x) => x.root), bill, deskBtn, exitBtn, openBtn, skipBtn, listWrap, live);
+  root.append(title, talk, lift, ...Object.values(shelves).map((x) => x.root), bill, deskBtn, exitBtn, openBtn, skipBtn, listWrap, soundBtn, live);
 
   let typing = null;
   const finishTyping = () => typing?.finish();
@@ -182,6 +187,12 @@ export function createUI(root) {
     onPick: null,
     onSkip: null,
     onExit: null,
+    onSound: null,
+    showSound(on) {
+      soundBtn.hidden = false;
+      soundBtn.setAttribute('aria-pressed', on);
+      soundBtn.title = on ? 'Turn music off' : 'Turn music on';
+    },
     onDesk: null,
     onFloor: null,
     onOpen: null,
@@ -249,6 +260,7 @@ export function createUI(root) {
       note.classList.add('nudge');
     },
     check: (id) => rows[id].classList.add('done'),
+    freshList: () => Object.values(rows).forEach((r) => r.classList.remove('done')),
     showCorner: corner,
     showSkip: (on) => (skipBtn.hidden = !on),
     // Types a line out; resolves when it is all visible. Click the box to finish early.
@@ -311,6 +323,7 @@ export function createUI(root) {
     api.onDesk?.(up);
   });
   exitBtn.addEventListener('click', () => api.onExit?.());
+  soundBtn.addEventListener('click', () => api.onSound?.());
   closeBtn.addEventListener('click', () => api.closeList());
   listWrap.addEventListener('click', (e) => e.target === listWrap && api.closeList());
   skipBtn.addEventListener('click', () => api.onSkip?.());

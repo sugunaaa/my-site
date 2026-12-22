@@ -40,7 +40,7 @@ const SHELF = [8.05, 0.8]; // in the store, just outside the library
 
 const GRAB = [1.3, 1.6]; // at the handle of the cart, facing the street
 const LANE = [-3.8, 4.3]; // beside the billing counter
-const TILLSIDE = [-1.3, 3.5]; // in the store, on the way back from it
+const DOORS = 8; // how deep the front doors are
 
 const STREETWARD = 0; // facing the front windows
 const EAST = Math.PI / 2; // facing the right-hand wall
@@ -53,7 +53,6 @@ const FACE = {
   drinks: 0.3,
   frozen: 0.3,
   shelf: Math.PI + 0.35,
-  tillside: 0.3,
 };
 
 function walk(from, to, a0, a1, ...pts) {
@@ -87,7 +86,6 @@ export const CAM_NOOK = [9.5, 1.74, 0.3, 12.8, 1.3, -0.02];
 const CAM_SHELF = [7.6, 1.72, -2.5, 7.15, 1.2, 1.5];
 const CAM_CART = [-0.35, 1.7, 4.5, 1.2, 1.02, 2.0];
 const CAM_BILL = [-7.15, 1.68, 5.35, -4.6, 1.1, 5.3]; // from behind the counter, where a cashier would be
-const CAM_TILLSIDE = [-0.85, 1.72, 6.9, -0.72, 1.2, 3.0];
 const CAM_FROZEN = [7.5, 1.72, -1.3, 7.95, 1.2, -5.3];
 export const CAM_COLD = [FREEZER_X + 0.1, 1.68, -7.15, FREEZER_X + 0.1, 1.42, -12.2];
 const CAM_CAB = [-7.5, 1.55, -10.5, LIFT_X, 1.55, -13];
@@ -483,7 +481,6 @@ legs.frontToCart = fetchCart(FRONT, AWAY, 2.2, [[0.35, 0.05], [1.1, 0.15]], () =
 legs.drinksToCart = fetchCart(DRINKS, FACE.drinks, 3.6, [[1.0, -3.2], [1.2, -1.2]], (w) => [[0, ...CAM_DRINKS], ...toCart(w).slice(1)]);
 legs.aisleToCart = fetchCart(AISLE, FACE.aisle, 6.4, [[-4.2, -4.4], [-0.6, -4.2], [1.0, -2.6]], (w) => [[0, ...CAM_AISLE], follow(w, 2, -3.0, 1.7, -2.4), ...toCart(w)]);
 legs.frozenToCart = fetchCart(FROZEN, FACE.frozen, 6.0, [[5.2, -4.4], ...DOWN], (w) => [[0, ...CAM_FROZEN], follow(w, 0.8, 7.1, 1.71, -2.6), follow(w, 1.6, 5.5, 1.7, -2.8), follow(w, 2.7, 1.3, 1.7, -2.4), ...toCart(w).slice(1)], { see: (t) => ({ store: true, freezer: t < 1.6 }) });
-legs.tillsideToCart = fetchCart(TILLSIDE, FACE.tillside, 3.0, [[-0.7, 2.2], [0.3, 0.4], [1.15, 0.4]], () => [[0, ...CAM_TILLSIDE], [3.0, ...CAM_CART]]);
 legs.deskToCart = leaveRoom(GRAB, 8.4, STREETWARD, [[1.5, -4.6], [1.25, -1.6]], (w) => toCart(w).slice(1));
 legs.liftToCart = leaveLift(GRAB, 10.6, STREETWARD, [[-6.6, -5.0], [-4.2, -4.6], [-0.6, -4.2], [1.0, -2.6]], (w) => [follow(w, 4.4, -4.3, 1.7, -2.3), follow(w, 5.6, -2.4, 1.68, -2.4), ...toCart(w)]);
 legs.freezerToCart = leaveFreezer(GRAB, 8.6, STREETWARD, [[6.6, -4.7], [4.6, -4.5], ...DOWN], (w) => [follow(w, 4.1, 5.2, 1.7, -2.8), follow(w, 4.95, 1.3, 1.7, -2.4), ...toCart(w).slice(1)]);
@@ -514,18 +511,30 @@ const ONWARD = {
 };
 for (const [name, [to, seconds, a1, pts, cam]] of Object.entries(ONWARD)) {
   const see = (d) => (name === 'freezer' ? soon(d + 1) : shop);
-  const near = walk(0, seconds + 1.5, FACE.tillside, a1, TILLSIDE, [-0.6, 2.4], [0, 0.8], ...pts, to);
-  legs[`tillsideTo_${name}`] = { length: near.to, walks: [near], read: fromList, see: see(1.5), cam: [[0, ...CAM_TILLSIDE], [1.5, -0.1, 1.82, 4.9, 0, 1.28, -2], ...cam(near, 1.5)] };
   const far = walk(0.1, seconds + 2.7, -EAST, a1, LANE, [-3.3, 3.5], [-1.4, 3.2], [-0.1, 1.2], ...pts, to);
   legs[`tillTo_${name}`] = { length: far.to, walks: [far], see: see(2.7), cam: [[...follow(far, 0, -0.5, 1.72, 6.4), 'cut'], follow(far, 1.3, -0.3, 1.76, 5.9), [2.7, -0.1, 1.82, 4.9, 0, 1.28, -2], ...cam(far, 2.7)] };
 }
-legs.tillToTillside = {
-  length: 3.1,
-  walks: [walk(0.1, 2.3, -EAST, FACE.tillside, LANE, [-3.3, 3.5], [-2.0, 3.1], TILLSIDE)],
-  read: (t) => smooth(2.2, 3.0, t),
-  see: shop,
-  cam: [[0, -1.3, 1.72, 6.9, -2.6, 1.2, 3.6, 'cut'], [3.0, ...CAM_TILLSIDE]],
-};
+// ---- out through the front doors, ending on the very picture the game opens with
+{
+  const HOME = 5.4;
+  const [x, z] = [-0.3, STREET[1]];
+  const out = walk(0.1, HOME, -EAST, STREETWARD, LANE, [-3.3, 3.5], [-1.4, 3.3], [-0.2, 4.7], [0, 6.6], [0, 8.6], [x, z]);
+  const cut = out.reaches(-1.3, 'x'); // before she fills the picture
+  const door = out.reaches(DOORS);
+  legs.leaveStore = {
+    length: HOME + 1.5,
+    walks: [out, walk(HOME, HOME + 0.9, STREETWARD, AWAY, [x, z], [x / 2, z + 0.02], STREET)],
+    entrance: (t) => smooth(door - 1.3, door - 0.5, t) - smooth(door + 0.7, door + 1.6, t),
+    see: () => ({ store: true, outdoors: true }),
+    cam: [
+      [...follow(out, 0, -0.5, 1.72, 6.4), 'cut'],
+      follow(out, cut - 0.02, -0.2, 1.74, 6.6),
+      [cut, 1.5, 1.7, 13.6, 0, 1.35, 6, 'cut'],
+      [HOME - 1.2, 0.9, 1.72, 15.6, 0, 1.45, 7.4],
+      [HOME + 1.5, ...CAM_STREET],
+    ],
+  };
+}
 
 function journey(...names) {
   let start = 0;
@@ -545,7 +554,7 @@ function journey(...names) {
 
 // one entry per way of getting somewhere: ROUTES[to][from]
 export const ROUTES = {
-  title: { title: journey('outside') },
+  title: { title: journey('outside'), leave: journey('outside') },
   enter: { title: journey('enter') },
   whoami: {
     enter: journey('frontToCooler', 'meetSuguna'),
@@ -557,7 +566,6 @@ export const ROUTES = {
     education: journey('libraryTo_cooler', 'meetSuguna'),
     byLibrary: journey('shelfTo_cooler', 'meetSuguna'),
     contact: journey('tillTo_cooler', 'meetSuguna'),
-    byTill: journey('tillsideTo_cooler', 'meetSuguna'),
   },
   experience: {
     enter: journey('frontToStaff', 'takeElevator'),
@@ -569,7 +577,6 @@ export const ROUTES = {
     education: journey('libraryTo_staff', 'takeElevator'),
     byLibrary: journey('shelfTo_staff', 'takeElevator'),
     contact: journey('tillTo_staff', 'takeElevator'),
-    byTill: journey('tillsideTo_staff', 'takeElevator'),
   },
   projects: {
     enter: journey('frontToFreezer', 'enterFreezer'),
@@ -581,7 +588,6 @@ export const ROUTES = {
     education: journey('libraryTo_freezer', 'enterFreezer'),
     byLibrary: journey('shelfTo_freezer', 'enterFreezer'),
     contact: journey('tillTo_freezer', 'enterFreezer'),
-    byTill: journey('tillsideTo_freezer', 'enterFreezer'),
   },
   education: {
     enter: journey('frontToNiche', 'openShelf'),
@@ -593,7 +599,6 @@ export const ROUTES = {
     experience: journey('liftToNiche', 'openShelf'),
     projects: journey('freezerToNiche', 'openShelf'),
     contact: journey('tillTo_boxes', 'openShelf'),
-    byTill: journey('tillsideTo_boxes', 'openShelf'),
   },
   contact: {
     enter: journey('frontToCart', 'checkout'),
@@ -601,7 +606,6 @@ export const ROUTES = {
     byStaff: journey('aisleToCart', 'checkout'),
     byFreezer: journey('frozenToCart', 'checkout'),
     byLibrary: journey('shelfTo_cart', 'checkout'),
-    byTill: journey('tillsideToCart', 'checkout'),
     whoami: journey('deskToCart', 'checkout'),
     experience: journey('liftToCart', 'checkout'),
     projects: journey('freezerToCart', 'checkout'),
@@ -612,5 +616,6 @@ export const ROUTES = {
   byStaff: { experience: journey('liftToAisle') },
   byFreezer: { projects: journey('freezerToFrozen') },
   byLibrary: { education: journey('libraryToShelf') },
-  byTill: { contact: journey('tillToTillside') },
+  // out of the store altogether
+  leave: { contact: journey('leaveStore') },
 };

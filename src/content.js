@@ -1,3 +1,5 @@
+export const STORE = 'Syntax & Sons'; // also in index.html
+
 // All the words in the game live here, so copy edits never touch scene code.
 
 export const LIST_ITEMS = [

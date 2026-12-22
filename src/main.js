@@ -5,6 +5,7 @@ import '@fontsource/reenie-beanie/latin-400.css';
 import './styles.css';
 import { createGame } from './game.js';
 import { createUI } from './ui.js';
+import { makeMusic } from './music.js';
 import { WHO_AM_I } from './content.js';
 
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -31,6 +32,11 @@ async function start() {
   if (import.meta.env.DEV) window.__game = game;
   fade.classList.add('clear');
 
+  const music = makeMusic();
+  ui.showSound(music.on);
+  ui.onSound = () => ui.showSound(music.toggle());
+  if (import.meta.env.DEV) window.__music = music;
+
   let busy = true;
   let conversation = 0;
   let floor = 0; // where the elevator is
@@ -41,6 +47,7 @@ async function start() {
     ui.showCorner(false);
     const cart = ROOMS.filter((id) => visited.has(id));
     game.fillCart(cart.length || name !== 'contact' ? cart : ['mystery']);
+    music.room(name);
     const finished = game.play(name);
     if (calm.matches) game.skip();
     else ui.showSkip(true);
@@ -202,16 +209,28 @@ async function start() {
 
   async function arrive() {
     await ui.enter();
+    music.start();
     await walk('enter');
     busy = false;
     ui.openList();
+  }
+
+  // Checked out: leave by the front doors, and start over with a clean list and an empty cart.
+  async function leave() {
+    tidy();
+    visited.clear();
+    await walk('leave');
+    ui.freshList();
+    await game.play('title');
+    arrive();
   }
 
   // step back into the store, just outside the room, with the list out again
   ui.onExit = async () => {
     if (busy) return;
     busy = true;
-    const outside = { whoami: 'byCooler', experience: 'byStaff', projects: 'byFreezer', education: 'byLibrary', contact: 'byTill' }[game.scene];
+    if (game.scene === 'contact') return leave();
+    const outside = { whoami: 'byCooler', experience: 'byStaff', projects: 'byFreezer', education: 'byLibrary' }[game.scene];
     await descend();
     await stepBack();
     tidy();

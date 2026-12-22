@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mat, glow, mesh, box, rbox, cyl, canvasTex, textTex, smooth, clamp01, lerp, mergeStatic, Stock } from './helpers.js';
-import { CONTACT } from '../content.js';
+import { STORE, CONTACT } from '../content.js';
 
 // The cart, and a billing counter that nobody is running.
 export const TILL = [-5, 5.4]; // its middle; the belt runs from the shelves towards the street
@@ -231,7 +231,7 @@ export function buildTill(store) {
     c.fillStyle = '#23282b';
     c.textAlign = 'center';
     c.font = '800 34px Archivo, sans-serif';
-    c.fillText('SUPERMARKET', w / 2, 62);
+    c.fillText(STORE.toUpperCase(), w / 2, 62, 236);
     c.textAlign = 'left';
     c.font = '500 21px Archivo, sans-serif';
     CONTACT.lines.forEach(([n, what], i) => c.fillText(`${n} × ${what}`, 18, 150 + i * 62, 220));

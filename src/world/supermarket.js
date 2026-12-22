@@ -1,3 +1,4 @@
+import { STORE } from '../content.js';
 import * as THREE from 'three';
 import { mat, glow, mesh, box, rbox, cyl, canvasTex, textTex, rng, mergeStatic, Stock, LABEL_COUNT } from './helpers.js';
 import { FREEZER_X } from './freezer.js';
@@ -297,12 +298,16 @@ export function buildSupermarket(scene) {
   box(HALF_W * 2, 0.025, 0.04, glow('#d8fff4', 1.7), 0, doorH + 0.0, FRONT_Z + 1.46, g, false);
 
   // channel letters, one of them failing
-  const NAME = 'SUPERMARKET';
+  const NAME = STORE.toUpperCase();
   const probe = document.createElement('canvas').getContext('2d');
   probe.font = '800 200px Archivo, sans-serif';
   const widths = [...NAME].map((ch) => probe.measureText(ch).width / 200);
-  const size = 1.12;
-  const gap = 0.17;
+  // any name is kept to a width that fits a phone screen
+  const natural = widths.reduce((a, b) => a + b, 0) * 1.12 + 0.17 * (NAME.length - 1);
+  const wide = [...'SUPERMARKET'].reduce((a, ch) => a + probe.measureText(ch).width / 200, 0) * 1.12 + 0.17 * 10;
+  const fit = Math.min(1, (wide * 0.98) / natural);
+  const size = 1.12 * fit;
+  const gap = 0.17 * fit;
   let lx = -(widths.reduce((a, b) => a + b, 0) * size + gap * (NAME.length - 1)) / 2;
   const letters = [...NAME].map((ch, i) => {
     const w = widths[i] * size;
