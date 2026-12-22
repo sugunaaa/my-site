@@ -128,7 +128,7 @@ export const PROJECTS = [
       'On regions it had never seen, it reached **0.72 balanced accuracy**, where hand-written rules scored 0.50, no better than a coin toss.',
       'It knows when it is unsure. The trickiest **24% of fields go to a human analyst**, with the evidence laid out for review.',
     ],
-    links: [],
+    links: [['See the code', `${GITHUB}pavan-nuthi/hack-the-harvest`]],
   },
   {
     exhibit: 'flood',
