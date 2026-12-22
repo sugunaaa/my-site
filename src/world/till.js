@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mat, glow, mesh, box, rbox, cyl, canvasTex, textTex, smooth, clamp01, lerp, mergeStatic, Stock } from './helpers.js';
 import { STORE, CONTACT } from '../content.js';
+import { milkCarton } from './dairy.js';
 
 // The cart, and a billing counter that nobody is running.
 export const TILL = [-5, 5.4]; // its middle; the belt runs from the shelves towards the street
@@ -146,6 +147,11 @@ const THINGS = {
       for (let i = 0; i < 5; i++) c.fillRect(w * (0.15 + i * 0.155), h * 0.52, w * 0.08, h * 0.48);
     });
   },
+  milk(g) {
+    // back to front, so the notice shows
+    const { geometry, skin } = milkCarton();
+    mesh(geometry, skin, 0, 0, 0, g).rotation.y = Math.PI;
+  },
   mystery(g) {
     const face = card(256, 256, (c) => {
       c.fillStyle = '#17191b';
@@ -158,8 +164,9 @@ const THINGS = {
     box(0.21, 0.21, 0.21, face, 0, 0.105, 0, g);
   },
 };
-const SLOTS = [[-0.09, -0.22], [0.09, -0.05], [-0.08, 0.13], [0.07, 0.28]];
-const BAGGED = [[-0.13, 0.83], [0.13, 0.84], [0.12, 0.6], [-0.15, 0.6]];
+// everything keeps its own place in the cart, whatever order it is collected in
+const SLOTS = { whoami: [-0.09, -0.22], experience: [0.09, -0.05], projects: [-0.08, 0.13], education: [0.07, 0.28], milk: [0.09, -0.27], mystery: [-0.04, 0] };
+const BAGGED = [[-0.13, 0.83], [0.13, 0.84], [0.12, 0.6], [-0.15, 0.6], [0, 0.72]];
 
 export function buildTill(store) {
   // ---- the counter, seen by customers from +x and by the cashier from -x
@@ -306,12 +313,15 @@ export function buildTill(store) {
 
   return {
     fill(ids) {
-      items = ids.filter((id) => THINGS[id]).slice(0, SLOTS.length);
+      items = ids.filter((id) => THINGS[id]).slice(0, BAGGED.length);
       for (const [id, t] of Object.entries(things)) t.visible = items.includes(id);
       shown = '';
     },
-    // where the cart is, and how many seconds the till has been working (below zero: not yet)
-    set({ x, z, a }, t) {
+    found: () => (things.milk.children[0].material = milkCarton().thanks),
+    // where something goes in the cart
+    slot: (id, out) => cart.localToWorld(out.set(SLOTS[id][0], 0.5 + (SLOTS[id][1] + 0.42) * 0.07, SLOTS[id][1])),
+    // where the cart is, how many seconds the till has been working (below zero: not yet), and what isn't in it yet
+    set({ x, z, a }, t, missing = () => false) {
       cart.position.set(x, 0, z);
       cart.rotation.y = a;
       cart.updateMatrixWorld();
@@ -321,7 +331,8 @@ export function buildTill(store) {
       let running = 0;
       items.forEach((id, i) => {
         const thing = things[id];
-        const [sx, sz] = SLOTS[i];
+        thing.visible = !missing(id);
+        const [sx, sz] = SLOTS[id];
         cart.localToWorld(from.set(sx, 0.5 + (sz + 0.42) * 0.07, sz));
         const s = t - FIRST - i * gap;
         // up and out of the cart by itself, over to the belt
@@ -329,7 +340,7 @@ export function buildTill(store) {
         spot(to, 0.06, 0.932, -0.95);
         thing.position.lerpVectors(from, to, hop);
         thing.position.y += Math.sin(clamp01(s / HOP) * Math.PI) * 0.5;
-        thing.rotation.y = lerp(a + (i % 2 ? 0.4 : -0.5), -Math.PI / 2 + 0.15 - 2 * Math.PI, hop);
+        thing.rotation.y = lerp(a + (id === 'milk' ? 0 : i % 2 ? 0.4 : -0.5), -Math.PI / 2 + 0.15 - 2 * Math.PI, hop);
         if (s > HOP) {
           const k = clamp01((s - HOP) / RIDE);
           const [bx, bz] = BAGGED[i];

@@ -6,10 +6,10 @@ import './styles.css';
 import { createGame } from './game.js';
 import { createUI } from './ui.js';
 import { makeMusic } from './music.js';
-import { WHO_AM_I } from './content.js';
+import { WHO_AM_I, MILK } from './content.js';
 
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
-const ROOMS = ['whoami', 'experience', 'projects', 'education'];
+const ROOMS = ['whoami', 'experience', 'projects', 'education', 'milk']; // each puts something in the cart
 const fade = document.getElementById('fade');
 
 async function start() {
@@ -40,7 +40,21 @@ async function start() {
   let busy = true;
   let conversation = 0;
   let floor = 0; // where the elevator is
-  const visited = new Set(); // every place she has been; each puts something in the cart
+  const visited = new Set(); // every place she has been
+  const nextFrame = () => new Promise(requestAnimationFrame);
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // The visitor can change their mind mid-walk: jump to the end of whatever she is doing.
+  // False if they have already changed it again.
+  let wish = 0;
+  async function settle() {
+    const mine = ++wish;
+    while (busy) {
+      game.skip();
+      await nextFrame();
+    }
+    return mine === wish;
+  }
 
   // Walk somewhere from wherever she is, or cut straight to its end for reduced motion.
   async function walk(name) {
@@ -140,8 +154,52 @@ async function start() {
     busy = false;
     ui.inRoom(true);
     ui.showCorner(true);
+    ui.billExtras([...(visited.has('milk') ? [MILK.bill] : []), ...(returned ? [MILK.returned] : [])]);
     ui.showBill(true);
     ui.check('contact');
+  }
+
+  let cartons = 0;
+  let notice = 0; // the conversation in which the carton is waiting to be turned
+  async function milk() {
+    if (game.scene === 'milk') return;
+    const id = ++conversation;
+    busy = true;
+    await walk('milk');
+    busy = false;
+    ui.inRoom(true);
+    ui.showCorner(true);
+    ui.check('milk');
+    music.moo();
+    notice = id;
+    if (!(await say(cartons++ ? MILK.again : MILK.served, id))) return;
+    await ui.ask(MILK.choice);
+    if (id === conversation) turnCarton();
+  }
+
+  // The carton turns round to show its notice, and then she drops it in the cart.
+  async function turnCarton() {
+    if (busy || notice !== conversation) return;
+    const id = ++conversation;
+    busy = true;
+    game.setTalking(false);
+    ui.hideTalk();
+    await walk('flip');
+    busy = false;
+    ui.showCorner(true);
+    if (!returned) game.hunt(true);
+    if (!(await say(returned ? MILK.thanks : MILK.notice, id))) return;
+    await pause(2600);
+    // carry on, unless the visitor has found something else to do or is reading the list
+    while (id === conversation && ui.listOpen) await pause(300);
+    if (id === conversation && !busy) ui.onExit();
+  }
+
+  let returned = false;
+  async function foundIt() {
+    returned = true;
+    game.foundSemicolon();
+    await say(MILK.found, ++conversation);
   }
 
   let opened = null; // which one is open
@@ -161,12 +219,14 @@ async function start() {
   // the things themselves can be clicked too
   const canvas = document.getElementById('scene');
   canvas.addEventListener('click', (e) => {
+    if (!busy && game.semicolonAt(e.clientX, e.clientY)) return foundIt();
+    if (!busy && game.cartonAt(e.clientX, e.clientY)) return turnCarton();
     const i = game.itemAt(e.clientX, e.clientY);
     if (i !== null) ui.onOpen(i);
   });
   canvas.addEventListener('pointermove', (e) => {
     const i = busy ? null : game.itemAt(e.clientX, e.clientY);
-    canvas.style.cursor = i !== null && i !== opened ? 'pointer' : '';
+    canvas.style.cursor = (i !== null && i !== opened) || (!busy && (game.semicolonAt(e.clientX, e.clientY) || game.cartonAt(e.clientX, e.clientY))) ? 'pointer' : '';
   });
 
   // Close it and come back to the way in; the walk out starts from there.
@@ -193,10 +253,12 @@ async function start() {
     ui.showCorner(false);
   }
 
-  const VISITS = { whoami: whoAmI, experience, projects: browse('projects'), education: browse('education'), contact };
+  const VISITS = { whoami: whoAmI, experience, projects: browse('projects'), education: browse('education'), milk, contact };
   ui.onPick = async (item) => {
-    if (busy) return;
     if (!item.ready) return ui.note(`"${item.label}" isn't on the shelf yet. Check back soon!`);
+    ui.closeList();
+    if (busy && game.scene === item.id) return; // already on her way there
+    if (!(await settle())) return;
     ui.closeList();
     if (game.scene !== item.id) {
       busy = true;
@@ -212,31 +274,42 @@ async function start() {
     music.start();
     await walk('enter');
     busy = false;
+    ui.inside(true);
     ui.openList();
   }
 
-  // Checked out: leave by the front doors, and start over with a clean list and an empty cart.
-  async function leave() {
+  // Leave by the front doors, from anywhere, and start over with a clean list and an empty cart.
+  ui.onLeave = async () => {
+    ui.closeList();
+    if (!(await settle())) return;
+    ui.closeList();
+    busy = true;
+    ui.inside(false);
+    await descend();
+    await stepBack();
     tidy();
-    visited.clear();
+    if (game.scene === 'contact') visited.clear(); // she takes her shopping with her
     await walk('leave');
+    visited.clear();
+    game.fillCart([]);
     ui.freshList();
     await game.play('title');
     arrive();
-  }
+  };
 
   // step back into the store, just outside the room, with the list out again
   ui.onExit = async () => {
     if (busy) return;
+    if (game.scene === 'contact') return ui.onLeave(); // checked out: the only way is home
     busy = true;
-    if (game.scene === 'contact') return leave();
-    const outside = { whoami: 'byCooler', experience: 'byStaff', projects: 'byFreezer', education: 'byLibrary' }[game.scene];
+    const outside = { whoami: 'byCooler', experience: 'byStaff', projects: 'byFreezer', education: 'byLibrary', milk: 'byMilk', flip: 'byMilk' }[game.scene];
     await descend();
     await stepBack();
     tidy();
     await walk(outside);
     busy = false;
     ui.openList();
+    if (game.hunting) ui.note(MILK.hint);
   };
 
   arrive();

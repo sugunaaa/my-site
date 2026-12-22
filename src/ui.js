@@ -155,8 +155,11 @@ export function createUI(root) {
   // ---- corner buttons
   const openBtn = el('button', 'btn open-list', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>Shopping List`);
   openBtn.hidden = true;
-  const exitBtn = el('button', 'btn exit', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3H4v18h6M9 12h12M16 7l5 5-5 5"/></svg>Exit`);
+  const way = '<path d="M10 3H4v18h6M9 12h12M16 7l5 5-5 5"/>';
+  const exitBtn = el('button', 'btn exit', `<svg viewBox="0 0 24 24" aria-hidden="true">${way}</svg>Exit`); // out of a room
   exitBtn.hidden = true;
+  const storeBtn = el('button', 'btn exit-store', `<svg viewBox="0 0 24 24" aria-hidden="true">${way}</svg>Exit the store`);
+  storeBtn.hidden = true;
   const deskBtn = el('button', 'btn desk', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9h20M5 9v12M19 9v12M12 21v-8M9 16l3-3 3 3"/></svg><span>Raise desk</span>`);
   deskBtn.hidden = true;
   const setDesk = (up) => {
@@ -165,10 +168,12 @@ export function createUI(root) {
   };
   let atDesk = false;
   let inRoom = false;
-  const corner = (on) => {
-    openBtn.hidden = !on;
-    exitBtn.hidden = !(on && inRoom);
-    deskBtn.hidden = !(on && atDesk);
+  let indoors = false;
+  let settled = false; // standing somewhere, rather than on the way
+  const corner = (on = settled) => {
+    settled = on;
+    exitBtn.hidden = !(on && inRoom && listWrap.hidden);
+    deskBtn.hidden = !(on && atDesk && listWrap.hidden);
   };
   // speaker, with waves when the music is on and a cross when it is off
   const soundBtn = el('button', 'btn sound', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="waves" d="M15.5 9.2a4 4 0 010 5.6M18.3 6.8a7.6 7.6 0 010 10.4"/><path class="cross" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>`);
@@ -177,7 +182,7 @@ export function createUI(root) {
   const skipBtn = el('button', 'btn skip', 'Skip walk');
   skipBtn.hidden = true;
 
-  root.append(title, talk, lift, ...Object.values(shelves).map((x) => x.root), bill, deskBtn, exitBtn, openBtn, skipBtn, listWrap, soundBtn, live);
+  root.append(title, talk, lift, ...Object.values(shelves).map((x) => x.root), bill, deskBtn, exitBtn, skipBtn, listWrap, storeBtn, openBtn, soundBtn, live);
 
   let typing = null;
   const finishTyping = () => typing?.finish();
@@ -187,6 +192,7 @@ export function createUI(root) {
     onPick: null,
     onSkip: null,
     onExit: null,
+    onLeave: null,
     onSound: null,
     showSound(on) {
       soundBtn.hidden = false;
@@ -197,8 +203,16 @@ export function createUI(root) {
     onFloor: null,
     onOpen: null,
     shelves,
-    // the way out only shows inside a room
-    inRoom: (on) => (inRoom = on),
+    // the way out of the store, and the list, show whenever she is in the store and not walking
+    inside(on) {
+      indoors = on;
+      storeBtn.hidden = openBtn.hidden = !on;
+    },
+    // the way out of a room only shows inside one
+    inRoom(on) {
+      inRoom = on;
+      root.classList.toggle('in-room', on);
+    },
     // the desk control only shows in Suguna's room
     atDesk(on) {
       atDesk = on;
@@ -228,6 +242,11 @@ export function createUI(root) {
       slip.scrollTop = 0;
       if (on && listWrap.hidden) slip.focus({ preventScroll: true });
     },
+    // lines that depend on what the visitor did
+    billExtras(lines) {
+      bill.querySelectorAll('.extra').forEach((r) => r.remove());
+      bill.querySelector('tbody').insertAdjacentHTML('beforeend', lines.map(([n, what, price]) => `<tr class="extra"><td>${n} × ${what}</td><td>${price}</td></tr>`).join(''));
+    },
     // shows the front door; resolves when the visitor goes in
     enter: () =>
       new Promise((resolve) => {
@@ -241,17 +260,20 @@ export function createUI(root) {
           resolve();
         }, { once: true });
       }),
+    get listOpen() {
+      return !listWrap.hidden;
+    },
     openList() {
       note.textContent = 'Pick an item to go find it.';
       note.classList.remove('nudge');
       listWrap.hidden = false;
-      corner(false);
+      corner();
       paper.focus({ preventScroll: true });
     },
-    closeList({ showButton = true } = {}) {
+    closeList() {
       listWrap.hidden = true;
-      corner(showButton);
-      if (showButton) openBtn.focus({ preventScroll: true });
+      corner();
+      if (!openBtn.hidden) openBtn.focus({ preventScroll: true });
     },
     note(text) {
       note.textContent = text;
@@ -262,7 +284,11 @@ export function createUI(root) {
     check: (id) => rows[id].classList.add('done'),
     freshList: () => Object.values(rows).forEach((r) => r.classList.remove('done')),
     showCorner: corner,
-    showSkip: (on) => (skipBtn.hidden = !on),
+    // the only button during a walk
+    showSkip(on) {
+      skipBtn.hidden = !on;
+      storeBtn.hidden = openBtn.hidden = on || !indoors;
+    },
     // Types a line out; resolves when it is all visible. Click the box to finish early.
     say({ name, text }) {
       typing?.cancel();
@@ -316,13 +342,14 @@ export function createUI(root) {
     },
   };
 
-  openBtn.addEventListener('click', api.openList);
+  openBtn.addEventListener('click', () => (listWrap.hidden ? api.openList() : api.closeList()));
   deskBtn.addEventListener('click', () => {
     const up = !deskBtn.classList.contains('up');
     setDesk(up);
     api.onDesk?.(up);
   });
   exitBtn.addEventListener('click', () => api.onExit?.());
+  storeBtn.addEventListener('click', () => api.onLeave?.());
   soundBtn.addEventListener('click', () => api.onSound?.());
   closeBtn.addEventListener('click', () => api.closeList());
   listWrap.addEventListener('click', (e) => e.target === listWrap && api.closeList());
@@ -331,7 +358,7 @@ export function createUI(root) {
     if (listWrap.hidden) return;
     if (e.key === 'Escape') api.closeList();
     if (e.key === 'Tab') {
-      const f = [...paper.querySelectorAll('button')];
+      const f = [...paper.querySelectorAll('button'), storeBtn, openBtn];
       const i = f.indexOf(document.activeElement);
       e.preventDefault();
       f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mat, glow, mesh, box, rbox, cyl, canvasTex, textTex, rng, mergeStatic, Stock, LABEL_COUNT } from './helpers.js';
 import { FREEZER_X } from './freezer.js';
 import { GAP } from './library.js';
+import { MILK_X } from './dairy.js';
 
 export const DOOR_X = 1.95; // the cooler door that hides the passageway
 export const COOLER_Z = -6;
@@ -95,7 +96,12 @@ export function buildSupermarket(scene) {
   const [staffL, staffR, staffH] = [-8.3, -7.33, 2.16];
   wall(-HALF_W, staffL, 0, H);
   wall(staffL, staffR, staffH, H);
-  wall(staffR, holeL, 0, H);
+  // and another behind the milk
+  const [milkL, milkR] = [MILK_X - 0.6, MILK_X + 0.6];
+  wall(staffR, milkL, 0, H);
+  wall(milkL, milkR, 0, 1.08);
+  wall(milkL, milkR, 1.9, H);
+  wall(milkR, holeL, 0, H);
   const [coldL, coldR, coldH] = [FREEZER_X - 0.75, FREEZER_X + 0.75, 2.2];
   wall(holeR, coldL, 0, H);
   wall(coldL, coldR, coldH, H);
@@ -128,7 +134,7 @@ export function buildSupermarket(scene) {
   }
   for (let i = 0; i < 10; i++) {
     const x = (i - 4.5) * UNIT;
-    if (i === 6) continue;
+    if (i === 6 || i === 2) continue; // the hidden door, and the milk (world/dairy.js)
     unit(g, x, COOLER_Z, 0.72, stock, i, 3, inside);
     for (const s of [-1, 1]) box(0.03, 2.4, 0.75, inside, x + s * (UNIT / 2 - 0.012), 1.2, COOLER_Z - 0.4, g, false);
   }
@@ -308,14 +314,19 @@ export function buildSupermarket(scene) {
   const fit = Math.min(1, (wide * 0.98) / natural);
   const size = 1.12 * fit;
   const gap = 0.17 * fit;
+  const sign = new THREE.Group();
+  g.add(sign);
   let lx = -(widths.reduce((a, b) => a + b, 0) * size + gap * (NAME.length - 1)) / 2;
   const letters = [...NAME].map((ch, i) => {
     const w = widths[i] * size;
     const m = new THREE.MeshBasicMaterial({ color: new THREE.Color('#e6fff7').multiplyScalar(1.35), transparent: true, depthWrite: false, map: textTex(ch, { w: 256, h: 256, size: 200, weight: 800, spacing: 0 }) });
-    mesh(new THREE.PlaneGeometry((256 / 200) * size, (256 / 200) * size), m, lx + w / 2, doorH + 1.4, FRONT_Z + 0.16, g, false);
+    mesh(new THREE.PlaneGeometry((256 / 200) * size, (256 / 200) * size), m, lx + w / 2, doorH + 1.4, FRONT_Z + 0.16, sign, false);
     lx += w + gap;
     return m;
   });
+  // for whoever finds the missing semicolon
+  const found = mesh(new THREE.PlaneGeometry((256 / 200) * size, (256 / 200) * size), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff7db4').multiplyScalar(1.5), transparent: true, depthWrite: false, map: textTex(';', { w: 256, h: 256, size: 200, weight: 800, spacing: 0 }) }), lx + 0.12 * size, doorH + 1.4, FRONT_Z + 0.16, sign, false);
+  found.visible = false;
   const signLight = new THREE.PointLight('#d8fff2', 16, 10, 1.6);
   signLight.position.set(0, doorH + 1.2, FRONT_Z + 2.2);
   g.add(signLight);
@@ -365,6 +376,11 @@ export function buildSupermarket(scene) {
     setStaffDoor: (k) => (staffDoor.rotation.y = k * 1.85),
     setOutdoorLights: (on) => outdoor.forEach((l) => (l.visible = on)),
     setEntrance: (k) => slide.forEach((d, i) => (d.position.x = (i ? 1 : -1) * (0.8 + k * 1.42))),
+    returnSemicolon() {
+      found.visible = true;
+      sign.scale.setScalar(0.95);
+      sign.position.set(-0.22, (doorH + 1.4) * 0.05, (FRONT_Z + 0.16) * 0.05);
+    },
     setSecretDoor: (k) => (secretDoor.rotation.y = k * 2.0),
     update(time, calm) {
       floaters.forEach((f) => {

@@ -12,8 +12,10 @@ import { buildElevator, LIFT_X } from './world/elevator.js';
 import { buildFreezer } from './world/freezer.js';
 import { buildLibrary } from './world/library.js';
 import { buildTill, CART_REACH } from './world/till.js';
+import { buildDairy } from './world/dairy.js';
+import { buildSemicolon } from './world/semicolon.js';
 import { makeBrowse, FREEZERS, LIBRARY } from './browse.js';
-import { ROUTES } from './journeys.js';
+import { ROUTES, TAKE } from './journeys.js';
 import { loadPeople } from './world/people.js';
 import { makePlayer, makeCoder } from './world/cast.js';
 import { clamp01, keyframes, smooth, lerp } from './world/helpers.js';
@@ -54,6 +56,9 @@ export async function createGame(canvas) {
   const freezer = buildFreezer(scene);
   const library = buildLibrary(scene);
   const till = buildTill(store.group);
+  const dairy = buildDairy(store.group);
+  const semicolon = buildSemicolon(store.group);
+  let served = 0; // cartons of milk so far
   // places with things in them to open
   const browsing = {
     projects: { room: freezer, press: false, ...makeBrowse(FREEZERS) },
@@ -132,8 +137,8 @@ export async function createGame(canvas) {
     bloom.strength = lerp(0.3, 0.4, k);
   }
 
-  // where the cart waits
-  const CART = { x: 1.3, z: 1.6 + CART_REACH, a: 0 };
+  const held = new THREE.Vector3();
+  const slot = new THREE.Vector3();
 
   // Position and heading at a fraction `u` of a walk.
   function stand({ curve, a0, a1, uIn, uOut }, u) {
@@ -185,6 +190,7 @@ export async function createGame(canvas) {
     store.setEntrance(door('entrance'));
     store.setSecretDoor(door('secret'));
     store.setStaffDoor(door('staff'));
+    dairy.setDoor(door('milkDoor'));
     freezer.setCurtain(door('curtain'));
     library.setShelf(door('shelf'));
     const shopping = here()?.now();
@@ -213,13 +219,25 @@ export async function createGame(canvas) {
       ({ distance, walk, reach } = shopping);
     }
     const pressing = ride.length > 0;
-    if (part.till) {
-      // the cart goes ahead of her for the first walk, then stays where she leaves it
-      const [w] = part.walks;
-      const { p, a } = stand(w, w.at(local));
-      till.set({ x: p.x + Math.sin(a) * CART_REACH, z: p.z + Math.cos(a) * CART_REACH, a }, part.till(local));
-    } else till.set(CART, -1);
-    const targets = { cooler: store.handle, staff: store.staffHandle, call: lift.lobby.call, shelf: library.tap };
+    // the cart rolls ahead of her while she pushes it, and otherwise stays where she left it
+    const rolling = part.walks.find((w) => w.pushing && local >= w.from);
+    const take = part.take?.(local) ?? -1;
+    let cart = typeof part.park === 'function' ? part.park(local) : part.park;
+    if (rolling) {
+      const { p, a } = stand(rolling, rolling.at(local));
+      cart = { x: p.x + Math.sin(a) * CART_REACH, z: p.z + Math.cos(a) * CART_REACH, a };
+    }
+    const tidied = typeof part.park === 'function' && cart !== part.park(0); // put back by the doors, empty
+    till.set(cart, part.till?.(local) ?? -1, (id) => tidied || (id === 'milk' && take >= 0 && take < TAKE.drop));
+    // the milk: served, turned round, carried and put in the cart
+    player.root.updateMatrixWorld();
+    dairy.set({
+      time: clock, cow: part.milk?.(local) ?? -1, flip: part.flip?.(local) ?? -1, take, times: TAKE, again: served > 1,
+      waiting: current === 'milk' && arrived(), angle: player.root.rotation.y,
+      held: player.root.localToWorld(held.set(-0.1, 0.98, 0.36)), slot: till.slot('milk', slot),
+    });
+    if (take > 0 && take < TAKE.done) [hand, reach] = [{ on: 'carton' }, smooth(0.05, TAKE.reach, take) - smooth(TAKE.drop, TAKE.done, take)];
+    const targets = { cooler: store.handle, staff: store.staffHandle, call: lift.lobby.call, shelf: library.tap, milk: dairy.handle, carton: dairy.grab };
     player.set({
       distance, walk, time: clock,
       read: part.read?.(local) ?? 0,
@@ -299,6 +317,7 @@ export async function createGame(canvas) {
     // only draw, and light, the part of the world the camera can see
     const part = journey.parts.findLast((p) => t >= p.start);
     seen = { ...PARTS, ...part.see(t - part.start) };
+    semicolon.set(arrived() || !playing ? current : null, clock, dt);
     pose();
     film.uniforms.time.value = calm.matches ? 0 : clock % 10;
     store.update(clock, calm.matches);
@@ -347,23 +366,30 @@ export async function createGame(canvas) {
     ride = parked(floor);
     frame(0);
   };
-  for (const at of [1, 3.8, 9]) warm('whoami', 'enter', at);
-  for (const at of [5.5, 7, 11]) warm('experience', 'enter', at);
-  for (const floor of [0, 1, 2, 3]) warm('experience', 'enter', 14, floor);
-  // everything in the freezer comes into view at once, so load all of it here
-  freezer.group.traverse((n) => (n.frustumCulled = false));
-  for (const at of [3, 6, 14]) warm('projects', 'enter', at);
-  freezer.group.traverse((n) => (n.frustumCulled = !n.isInstancedMesh));
-  library.group.traverse((n) => (n.frustumCulled = false));
-  for (const at of [9, 14]) warm('education', 'enter', at);
-  browsing.education.reset(0);
-  frame(0);
-  browsing.education.reset(1);
-  frame(0);
+  const tour = (to) => {
+    const { parts, length } = ROUTES[to].enter;
+    for (const p of parts) for (const k of [0.3, 0.75]) warm(to, 'enter', p.start + p.length * k);
+    warm(to, 'enter', length);
+  };
+  // everything in the freezer and the library comes into view at once, so load all of it here
+  const everything = (room, on) => room.group.traverse((n) => (n.frustumCulled = !on && !n.isInstancedMesh));
+  till.fill(['whoami', 'experience', 'projects', 'education', 'milk']);
+  tour('whoami');
+  tour('experience');
+  for (const floor of [1, 2, 3]) warm('experience', 'enter', 99, floor);
+  everything(freezer, true);
+  tour('projects');
+  everything(freezer, false);
+  everything(library, true);
+  tour('education');
+  for (const book of [0, 1]) {
+    browsing.education.reset(book);
+    frame(0);
+  }
   browsing.education.reset();
-  library.group.traverse((n) => (n.frustumCulled = !n.isInstancedMesh));
-  till.fill(['whoami', 'experience', 'projects', 'education']);
-  for (const at of [3, 9, 13]) warm('contact', 'enter', at);
+  everything(library, false);
+  tour('contact');
+  tour('milk');
   till.fill(['mystery']);
   frame(0);
   till.fill([]);
@@ -386,6 +412,7 @@ export async function createGame(canvas) {
     play(name) {
       journey = ROUTES[name][current] ?? Object.values(ROUTES[name])[0];
       current = name;
+      if (name === 'milk') served++;
       t = 0;
       greet = 0;
       playing = true;
@@ -420,6 +447,20 @@ export async function createGame(canvas) {
     // which freezer or book is at this point of the window?
     itemAt(x, y) {
       return here() === undefined ? null : here().room.pick((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2, camera);
+    },
+    // is the carton of milk waiting to be clicked, and is it at this point of the window?
+    cartonAt: (x, y) => current === 'milk' && arrived() && dairy.hit((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2, camera),
+    // the hunt for the semicolon
+    hunt: (on) => semicolon.hunt(on),
+    get hunting() {
+      return semicolon.hunting;
+    },
+    semicolonAt: (x, y) => semicolon.hit((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2, camera),
+    foundSemicolon() {
+      semicolon.found();
+      dairy.found();
+      till.found();
+      store.returnSemicolon();
     },
     // what is in the cart: the places she has been
     fillCart: (ids) => till.fill(ids),

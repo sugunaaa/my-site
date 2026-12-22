@@ -228,6 +228,30 @@ export function makeMusic() {
       apply();
       return on;
     },
+    moo() {
+      if (!on || ctx?.state !== 'running') return;
+      const at = ctx.currentTime + 0.05;
+      const voice = ctx.createOscillator();
+      voice.type = 'sawtooth';
+      for (const [k, f] of [[0, 118], [0.35, 150], [1.1, 142], [1.7, 104]]) k ? voice.frequency.linearRampToValueAtTime(f, at + k) : voice.frequency.setValueAtTime(f, at);
+      const out = ctx.createGain();
+      for (const [k, v] of [[0, 0], [0.25, 0.16], [1.2, 0.13], [1.75, 0]]) k ? out.gain.linearRampToValueAtTime(v, at + k) : out.gain.setValueAtTime(v, at);
+      // "mmm" opening into "ooo"
+      for (const [from, to, q, level] of [[230, 430, 4, 1], [620, 860, 6, 0.45]]) {
+        const mouth = ctx.createBiquadFilter();
+        mouth.type = 'bandpass';
+        mouth.Q.value = q;
+        mouth.frequency.setValueAtTime(from, at);
+        mouth.frequency.linearRampToValueAtTime(to, at + 0.6);
+        const g = ctx.createGain();
+        g.gain.value = level;
+        voice.connect(mouth).connect(g).connect(out);
+      }
+      out.connect(master);
+      voice.start(at);
+      voice.stop(at + 1.8);
+      voice.onended = () => out.disconnect();
+    },
     room(name) {
       place = name;
       piece?.room(name);

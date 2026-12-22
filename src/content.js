@@ -7,7 +7,7 @@ export const LIST_ITEMS = [
   { id: 'experience', label: 'Experience', ready: true },
   { id: 'projects', label: 'Projects I have built', ready: true },
   { id: 'education', label: 'Education', ready: true },
-  { id: 'milk', label: 'Milk' },
+  { id: 'milk', label: 'Milk', ready: true },
   { id: 'eggs', label: 'Eggs' },
   { id: 'batman', label: 'Batman costume' },
   { id: 'ladybug', label: 'Ladybug' },
@@ -216,6 +216,19 @@ export const EDUCATION = [
   },
 ];
 
+// The milk: served by a cow, with a notice on the back of the carton.
+export const MILK = {
+  served: { name: 'Milk department', text: 'Moo. (That one is yours. Give it a click.)' },
+  again: { name: 'Employee of the month', text: 'You again? Fine. Click the carton.' },
+  choice: 'Turn the carton around',
+  notice: { name: 'On the back of the carton', text: 'MISSING: one semicolon. Last seen on line 42. Nothing works without it. If found, click it.' },
+  thanks: { name: 'On the back of the carton', text: 'FOUND: one semicolon. Everything compiles again. Thank you!' },
+  hint: 'Psst: the semicolon is hiding outside another room. Close this list to look around.',
+  found: { name: 'Build succeeded', text: '0 errors, 0 warnings. You found the missing semicolon, and it is going back where it belongs: on the sign out front.' },
+  bill: [1, 'Milk', 'served by a cow'],
+  returned: [1, 'Semicolon', 'returned'],
+};
+
 // The bill at the checkout. `scans` names what each visited place puts in the cart.
 export const CONTACT = {
   scans: {
@@ -223,6 +236,7 @@ export const CONTACT = {
     experience: 'Staff badge',
     projects: 'Projects, frozen',
     education: 'Pop-up book',
+    milk: 'Milk, served by a cow',
     mystery: 'Mystery item',
   },
   cashier: 'Nobody',
